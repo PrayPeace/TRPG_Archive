@@ -24,7 +24,8 @@ ok('서고가 모르는 열쇠면 거절 (저장 안 함)', !run(ex(), `kArchive
 const s1 = run(ex(), `kArchiveSet('${URL}#${KEY}', '프레이피스')`);
 ok('맞는 코드면 서고에 확인(trpg_ping) 뒤 연결', s1.ok && st.fetches.slice(-1)[0].b.op === 'trpg_ping' && run(ex(), 'archiveLinked()'));
 const st0 = run(ex(), 'kArchive()');
-ok('연결 상태 보기에는 열쇠가 없음', st0.linked && st0.me === '프레이피스' && !JSON.stringify(st0).includes(KEY), JSON.stringify(st0));
+ok('마스터 연결 상태 보기에 지금 쓰는 연결 코드가 그대로 보임 (다른 방에 붙여 넣을 수 있게)', st0.linked && st0.me === '프레이피스' && st0.code === URL + '#' + KEY, JSON.stringify(st0));
+ok('방 비밀번호만으로는 연결 코드를 못 봄', !post(ex(), { action: 'kArchive', pw: 'pwA' }).ok);
 // 친구가 세션 기록을 만들어도 서고로 감: 서고 주인 기준으로 PL·대장PC
 st.fetches.length = 0;
 r = post(ex(), { action: 'myRecord', pw: 'pwA', session: '1', me: '소금빵' });
@@ -72,4 +73,14 @@ const nid = Object.keys(st.books).find(k => k !== A && /^1COPY/.test(k));
 const nc = exec(st, nid);
 ok('새로 만든 방도 서고에 연결돼 있음 (주인 이름 그대로)', nr.ok && nid && run(nc, 'archiveLinked()') && run(nc, "getConf('archiveMe')") === '프레이피스' && run(nc, "getConf('archiveKey')") === KEY, JSON.stringify(nr).slice(0, 200));
 ok('연결 끊기', run(ex(), "kArchiveSet('', '')").ok && !run(ex(), 'archiveLinked()'));
+// 연결이 끊긴(또는 처음부터 안 된) 방에서 새 방을 만들어도, 마지막으로 연결한 코드를 물려받는다
+const nr2 = run(ex(), "newRoom('새 방 둘', 'coc', 'pw5678')");
+const nid2 = Object.keys(st.books).find(k => k !== A && k !== nid && /^1COPY/.test(k));
+ok('연결 안 된 방에서 만든 새 방도 마지막 연결 코드를 물려받음', nr2.ok && run(exec(st, nid2), 'archiveLinked()') && run(exec(st, nid2), "getConf('archiveKey')") === KEY);
+const sg = run(ex(), 'kArchive()');
+ok('연결 안 된 방에는 다른 방에서 쓰던 코드를 채워 줌 (연결은 직접 누름)', !sg.linked && !sg.code && sg.suggest && sg.suggest.code === URL + '#' + KEY && sg.suggest.me === '프레이피스' && !run(ex(), 'archiveLinked()'), JSON.stringify(sg));
+// 기억해 둔 코드가 없어도 (.39 전에 연결) 엔진에 등록된 다른 방 설정에서 찾는다
+delete st.props.archiveDefault; st.props.hostedRooms = JSON.stringify([nid]);
+const sg2 = run(ex(), 'kArchive()');
+ok('기억해 둔 코드가 없으면 엔진의 다른 방 설정에서 찾아 줌', sg2.suggest && sg2.suggest.code === URL + '#' + KEY && !!st.props.archiveDefault, JSON.stringify(sg2));
 done();

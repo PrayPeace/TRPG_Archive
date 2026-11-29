@@ -118,7 +118,18 @@ async function kArcLoad(){
   const sent = Object.entries(r.sent || {}).sort((a, b) => +b[0] - +a[0]).slice(0, 3).map(([s, x]) => '세션 ' + s + (x.ok ? ' 보냄 ✔' : ' 못 보냄 (' + (x.error || '') + ')') + ' ' + String(x.when || '').slice(5, 16)).join(' · ');
   $('kArcState').textContent = r.linked ? '연결됨 · 서고 주인 ' + (r.me || '?') + (sent ? ' · ' + sent : ' · 아직 보낸 세션 없음') : '연결 안 됨: 서고 사이트 작업함에서 연결 코드를 만들어 붙여 주세요';
   if (!$('kArcMe').value) $('kArcMe').value = r.me || cfg.name || '';
+  $('kArcNowRow').classList.toggle('hide', !r.code); $('kArcNow').value = r.code || '';
+  if (!r.linked && r.suggest && r.suggest.code) {        // 연결 안 된 방: 다른 방에서 쓰는 코드를 채워 둔다 → [연결]만 누르면 됨
+    if (!$('kArcCode').value) $('kArcCode').value = r.suggest.code;
+    if (r.suggest.me && !r.me) $('kArcMe').value = r.suggest.me;
+    $('kArcState').textContent = '연결 안 됨: 다른 방에서 쓰는 연결 코드를 아래 칸에 넣어 두었어요. [연결]을 누르면 이 방도 연결돼요';
+  }
 }
+$('kArcCopy').onclick = async () => {
+  const v = $('kArcNow').value; if (!v) return;
+  try { await navigator.clipboard.writeText(v); $('kArcOut').textContent = '연결 코드를 복사했어요'; }
+  catch (e) { $('kArcNow').select(); $('kArcOut').textContent = '칸을 눌러 직접 복사해 주세요'; }
+};
 $('kArcSave').onclick = async () => {
   $('kArcOut').textContent = '서고에 확인하는 중…';
   const r = await kpost({ action: 'kArchiveSet', code: $('kArcCode').value.trim(), me: $('kArcMe').value.trim() });
@@ -213,7 +224,7 @@ $('imgGo').onclick = async () => {
 const K = { d: null, view: '', sess: '', digesting: false, stop: false, digestErr: '', epoch: 0, rv: null, gen: null,
   stats: {}, statsRv: {}, aw: {}, awMeta: {}, npcF: null, rollF: null, kbF: null, npcR: null, rollR: null, recapF: {}, ccf: null,
   boardFull: false, fbFull: false, upNote: '', uploading: false };
-const APP_VER = '2026-11-27.38';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
+const APP_VER = '2026-11-29.39';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
 const KVIEWS = [['now', '지금 장면'], ['board', '현황판'], ['npc', 'NPC 반응'], ['roll', '판정 보조'], ['kb', '시나리오 자료'], ['recap', '시작 카드'], ['awards', '시상식'], ['feedback', '피드백']];
 const LEVELS = ['대성공', '극단적 성공', '어려운 성공', '성공', '실패', '대실패'];
 const LEVEL_FIELD = { '대성공': 'extreme', '극단적 성공': 'extreme', '어려운 성공': 'hard', '성공': 'success', '실패': 'fail', '대실패': 'fumble' };
