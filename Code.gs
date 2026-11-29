@@ -71,7 +71,7 @@ const AI_EFFORT = 'medium';
 // 자동 요약을 건너뛰는 기준: 새 대화가 이 글자 수보다 적거나 마스터 발언이 없으면 이번 5분은 쉬고, 그래도 SUM_MAX_WAIT가 지나면 요약한다
 const SUM_MIN_CHARS = 1500;
 const SUM_MAX_WAIT = 9 * 60 * 1000;
-const CODE_VER = '2026-11-27.38';          // 이 파일의 판. 화면(index.html)의 APP_VER와 같아야 한다 (다르면 마스터 탭에 알림이 뜬다)
+const CODE_VER = '2026-11-29.39';          // 이 파일의 판. 화면(index.html)의 APP_VER와 같아야 한다 (다르면 마스터 탭에 알림이 뜬다)
 const TZ = 'Asia/Seoul';
 
 const SH = {
@@ -1053,7 +1053,8 @@ function newRoom(name, rule, pw) {
   const cs = c.getSheetByName(SH.CONF);
   const rows = [['키', '값'], ['rule', rule], ['glossary', RULES[rule].gloss]];
   if (pw) rows.push(['roomPw', enc(String(pw))]);                  // 로비에서 정한 방 비밀번호 (Code.gs의 ROOM_PW보다 우선)
-  ['archiveUrl', 'archiveKey', 'archiveMe'].forEach(k => { const v = getConf(k); if (v) rows.push([k, String(v)]); });     // 📚 서고 연결은 새 방도 그대로 (주인 없는 세션은 어차피 안 보냄)
+  const arc = archiveLinked() ? { url: getConf('archiveUrl'), key: getConf('archiveKey'), me: getConf('archiveMe') || '' } : archiveDefault();   // 📚 서고 연결은 새 방도 그대로 (이 방이 연결 안 돼 있으면 다른 방에서 쓰던 연결)
+  if (arc && arc.url && arc.key) [['archiveUrl', arc.url], ['archiveKey', arc.key], ['archiveMe', arc.me]].forEach(x => { if (x[1]) rows.push([x[0], String(x[1])]); });
   if (cs) cs.getRange(1, 1, rows.length, 2).setNumberFormat('@').setValues(rows);
   let play = '';
   if (_hosted) {                                                   // 엔진 방식: 새 방을 바로 등록하고 시트를 맞춘다 → 배포 없이 바로 쓸 수 있다
@@ -1603,9 +1604,29 @@ function archiveAfter(sess, rec, who, always) {
   rec.archive = res;
   return rec;
 }
+/* 마스터 화면에 지금 쓰는 연결 코드를 그대로 보여 준다 (11-29 대장: "기존 코드도 보이게 바꿔줘. 내가 연결을 따로 할수라도 있게").
+ * 마스터만 부르는 요청이라 코드(열쇠 포함)를 보여 줘도 된다. 연결 안 된 방에는 다른 방에서 쓰던 코드를 채워 넣을 수 있게 suggest로 준다. */
 function kArchive() {
-  const url = String(getConf('archiveUrl') || '');
-  return { ok: true, linked: archiveLinked(), url: url ? url.replace(/\/s\/([\w-]{6})[\w-]*\//, '/s/$1…/') : '', me: getConf('archiveMe') || '', sent: confJson('archiveSent', {}) };
+  const url = String(getConf('archiveUrl') || ''), linked = archiveLinked();
+  const r = { ok: true, linked, url: url ? url.replace(/\/s\/([\w-]{6})[\w-]*\//, '/s/$1…/') : '', code: linked ? url + '#' + getConf('archiveKey') : '', me: getConf('archiveMe') || '', sent: confJson('archiveSent', {}) };
+  if (!linked) { const d = archiveDefault(); if (d) r.suggest = { code: d.url + '#' + d.key, me: d.me || '' }; }
+  return r;
+}
+// 엔진(또는 이 스크립트)에 마지막으로 연결한 서고 코드를 기억해 둔다 → 새 방·연결 안 된 방이 물려받는다
+function archiveRemember(url, key, me) { try { engineProps().setProperty('archiveDefault', JSON.stringify({ url, key, me: me || '' })); } catch (e) {} }
+function archiveDefault() {
+  try { const o = JSON.parse(engineProps().getProperty('archiveDefault') || 'null'); if (o && o.url && o.key) return o; } catch (e) {}
+  // 기억해 둔 것이 없으면 (.39 전에 연결한 방들) 엔진에 등록된 방들 중 연결된 방을 찾아본다 (설정 탭만 읽는다)
+  const me = SS() ? SS().getId() : '';
+  const ids = hostedIds().filter(id => id !== me).slice(-15).reverse();
+  for (const id of ids) {
+    try {
+      const cs = SpreadsheetApp.openById(id).getSheetByName(SH.CONF); if (!cs) continue;
+      const v = {}; cs.getDataRange().getValues().forEach(r => { const k = String(r[0]); if (/^archive(Url|Key|Me)$/.test(k) && v[k] == null) v[k] = decS(r[1]); });
+      if (v.archiveUrl && v.archiveKey) { archiveRemember(v.archiveUrl, v.archiveKey, v.archiveMe); return { url: v.archiveUrl, key: v.archiveKey, me: v.archiveMe || '' }; }
+    } catch (e) {}
+  }
+  return null;
 }
 function kArchiveSet(code, me) {
   code = String(code || '').trim(); me = String(me || '').trim().slice(0, 40);
@@ -1616,6 +1637,7 @@ function kArchiveSet(code, me) {
   let j = {};
   try { j = JSON.parse(UrlFetchApp.fetch(m[1], { method: 'post', contentType: 'application/json', payload: JSON.stringify({ op: 'trpg_ping', key: m[2] }), muteHttpExceptions: true, followRedirects: true }).getContentText()); } catch (e) { j = {}; }
   if (!j.ok) return { ok: false, error: j.error === 'key' ? '서고가 이 코드를 모른대요. 서고에서 새로 만든 코드인지 확인해 주세요' : '서고에 닿지 못했어요. 코드를 확인해 주세요' };
+  archiveRemember(m[1], m[2], me);
   return withLock(20000, () => { setConf('archiveUrl', m[1]); setConf('archiveKey', m[2]); setConf('archiveMe', me); return { ok: true, linked: true }; });
 }
 // 마스터가 누르는 "이 세션 서고로 보내기": 기록이 없으면 만들고(같은 내용이면 저장된 것), 이미 보낸 판이어도 다시 보낸다
