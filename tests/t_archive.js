@@ -92,11 +92,11 @@ ok('초기화 전 이름표는 예전 그대로 (r방태그#1)', /^r[a-z0-9]{8}#
 run(ex(), 'clearLog(true)');
 ok('보낸 적이 있는 방을 전체 초기화하면 다음 대로 넘어가고 보낸 표시는 비움', run(ex(), "getConf('archiveGen')") === '1' && JSON.stringify(run(ex(), "confJson('archiveSent', {})")) === '{}');
 run(ex(), 'clearLog(true)');
-ok('보낸 것 없이 다시 초기화하면 대는 그대로', run(ex(), "getConf('archiveGen')") === '1');
+ok('서고에 연결된 방은 보낸 표시가 없어도 초기화하면 다음 대로 (서고는 받았는데 표시를 못 적은 경우 대비)', run(ex(), "getConf('archiveGen')") === '2');
 post(ex(), { action: 'lines', pw: 'pwA', items: [{ uid: 'N1', name: '프레이피스', session: '1', t: new Date(base + 2e7).toISOString(), text: '새 캠페인 첫날' }] });
 run(ex(), "withLock(20000, () => { sheet(SH.SUM).appendRow(['1','2026-12-02 13:00:00','2026-12-02 13:30:00', enc('【역】\\n- 기차를 기다림'),'','']); bump('sumVer'); })");
 st.fetches.length = 0;
 run(ex(), "kArchiveSend('1')");
 const id1 = ((st.fetches[0] || {}).b || {}).id || '';
-ok('초기화 뒤 새 1회차는 다른 이름표(r방태그g1#1)로 가서 예전 기록과 따로 쌓임', id1 === id0.replace('#1', 'g1#1') && /^r[a-z0-9]{4,12}#\d{1,5}$/.test(id1), id0 + ' → ' + id1);
+ok('초기화 뒤 새 1회차는 다른 이름표(r방태그g2#1)로 가서 예전 기록과 따로 쌓임', id1 === id0.replace('#1', 'g2#1') && /^r[a-z0-9]{4,12}#\d{1,5}$/.test(id1), id0 + ' → ' + id1);
 done();

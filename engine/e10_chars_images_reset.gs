@@ -376,8 +376,9 @@ function clearLog(all) {
       wipe(SH.IMG);
       writeNotes(emptyNotes());
       setConf('session', '1'); setConf('sessionAt', '0'); setConf('corrections', '[]');
-      // 서고에 보낸 적이 있으면 다음 '대'로 넘긴다 → 새 1회차가 예전 1회차 기록을 덮지 않고 새 기록으로 들어간다
-      if (Object.keys(confJson('archiveSent', {})).length) setConf('archiveGen', String(+(getConf('archiveGen') || 0) + 1));
+      // 서고에 연결된 방(또는 보낸 적이 있는 방)은 다음 '대'로 넘긴다 → 새 1회차가 예전 1회차 기록을 덮지 않고 새 기록으로 들어간다.
+      // 보낸 표시(archiveSent)만 보면 서고는 받았는데 표시를 적기 전에 실행이 끊긴 경우를 놓치므로, 연결돼 있으면 늘 넘긴다 (12-02 검수)
+      if (archiveLinked() || Object.keys(confJson('archiveSent', {})).length) setConf('archiveGen', String(+(getConf('archiveGen') || 0) + 1));
       setJson('archiveSent', {});
       bump('imgVer'); bump('notesVer');
     }
