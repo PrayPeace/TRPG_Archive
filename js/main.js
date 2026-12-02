@@ -3,7 +3,7 @@
 'use strict';
 /* 입장 화면의 '저장된 방' 버튼 (방 목록 함수가 room.js에 있어서 여기서 만든다) */
 (function(){ const box = $('jRooms'); const a = roomsGet(); if (!a.length) return; box.append(el('span', 'note', '저장된 방:'));
-  a.forEach(r => { const b = el('button', '', r.name); b.onclick = () => { $('jUrl').value = r.url; $('jPw').value = r.pw || ''; if ($('jName').value.trim()) $('jGo').click(); else $('jName').focus(); }; box.append(b); }); })();
+  a.forEach(r => { const b = el('button', '', r.name); b.onclick = () => { $('jUrl').value = r.url; $('jPw').value = r.pw || ''; joinMore(); if ($('jName').value.trim()) $('jGo').click(); else $('jName').focus(); }; box.append(b); }); })();
 
 /* ── 시작 ── */
 function start(){

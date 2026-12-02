@@ -201,6 +201,7 @@ $('exportBtn').onclick = async () => {
   // 📜 내 스타일 세션 기록: 위 체크와 따로. AI가 요약·정리·캐릭터·북마크(공개 자료만)를 읽고 써 온 기록 형식으로 정리한다
   const mr = el('div'); mr.style.cssText = 'margin-top:16px;padding-top:12px;border-top:1px solid var(--line)'; m.append(mr);
   mr.append(el('h3', '', '📜 세션 기록 (내 스타일)'), el('div', 'note', '고른 세션의 요약·정리를 그동안 써 온 세션 기록 형식(KP/PL 머리말, 날짜·시각 줄, 가운데 정렬 -[장소]-, 줄표, [단서], 결말)으로 AI가 정리해요. 머리말에 실제로 논 시간과 ▣ 한눈에, 맨 아래 아카이브 메모(NPC와 운명, 단서의 길과 해결·미해결, 북마크, 실제 대사에서 확인한 명대사, 주사위·피해·이성, 관계 변화, 캠페인 이어 보기, 내 PC가 한 일, 확인할 것)를 붙여요. 세션마다 1~3분, 처음 한 번만 AI 요금이 들고(세션당 몇백 원) 같은 내용이면 저장된 것을 다시 써요.'));
+  if (data && data.archiveOn) mr.append(el('div', 'note arcNote', '📚 이 방은 프레이피스 서고에 연결돼 있어요. 누가 만들든 기록이 서고에도 올라가요 (결말은 비공개, ' + (typeof data.archiveOn === 'string' ? data.archiveOn + '님이' : '서고 주인이') + ' 한 마디도 없는 세션은 올라가지 않아요). 내 파일로 받는 것과 같이 일어나요.'));
   const fl = el('label'); fl.style.cssText = 'display:flex;gap:8px;align-items:center;font-weight:500;margin:6px 0'; const fi = el('input'); fi.id = 'myRec_force'; fi.type = 'checkbox'; fi.style.width = 'auto'; fl.append(fi, '저장된 것을 쓰지 않고 새로 만들기'); mr.append(fl);
   const row2 = el('div', 'row'); row2.style.flexWrap = 'wrap'; mr.append(row2);
   const msg2 = el('div', 'note'); msg2.style.marginTop = '8px'; mr.append(msg2);
