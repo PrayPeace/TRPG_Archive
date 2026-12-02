@@ -13,6 +13,7 @@
 #      어느 단계에서 실패하든 손댄 방을 그 상태로 되돌리고 /exec를 다시 확인한다. 실행이 강제로 끝났으면 mode=restore에 그 줄을 넣어 되돌린다
 #
 # 키·비밀번호(Code.gs 맨 위 네 줄)는 엔진에 있던 값을 그대로 두고 나머지만 바꾼다 (tools/engine-merge.js, 못 찾으면 멈춤).
+# 12-02부터 엔진은 Code.gs + engine/e01~e13 파일. tools/engine-stage.js가 예전 eNN 파일을 빼고 새로 넣고, Code.gs → e01 → … 순서로 올린다.
 #
 # 저장소 비밀값 (Settings → Secrets and variables → Actions)
 #   CLASPRC_JSON          필수. PC에서 clasp login 뒤 홈 폴더 .clasprc.json 내용
@@ -27,7 +28,7 @@ name: 엔진 자동 배포
 on:
   push:
     branches: [main]
-    paths: [Code.gs, tests/**]
+    paths: [Code.gs, 'engine/**', tests/**]
   workflow_dispatch:
     inputs:
       mode:
@@ -71,6 +72,7 @@ jobs:
         if: env.SKIP != '1'
         run: |
           cp Code.gs /tmp/Code.js && node --check /tmp/Code.js
+          for f in engine/*.gs; do cp "$f" /tmp/part.js && node --check /tmp/part.js || { echo "::error::$f 문법 오류"; exit 1; }; done
           node -e "const {merge}=require('./tools/engine-merge.js');const s=require('fs').readFileSync('Code.gs','utf8');merge(s,s);"
           node tests/run.js          # 하나라도 실패하면 엔진에 올리지 않는다
       - name: clasp 준비
@@ -97,7 +99,7 @@ jobs:
           D="$RUNNER_TEMP/engine"; mkdir -p "$D"; cd "$D"
           printf '{"scriptId":"%s","rootDir":".","fileExtension":"gs"}' "$ENGINE_SCRIPT_ID" > .clasp.json
           clasp pull
-          node "$GITHUB_WORKSPACE/tools/engine-merge.js" . "$GITHUB_WORKSPACE/Code.gs"
+          node "$GITHUB_WORKSPACE/tools/engine-stage.js" . "$GITHUB_WORKSPACE"     # Code.gs(키 보존) + engine/e01~e13, 올리는 순서까지
           clasp push --force
           echo "엔진 HEAD = $CODE_VER (HEAD로 쓰는 시험 방에 적용). 버전에 고정된 방은 그대로예요."
       - name: 처음 고정 / 운영 전환 / 되돌리기 / 되돌리기 연습 / 되돌림표대로 되돌리기 (방 웹 앱 /exec 응답 판까지 확인)

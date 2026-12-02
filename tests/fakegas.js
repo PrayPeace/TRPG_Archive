@@ -59,7 +59,8 @@ function execCtx(store, codePath, opts){
   ctx.UrlFetchApp = { fetch: () => ({ getResponseCode: () => 200, getContentText: () => '{}' }) };
   ctx.DriveApp = { getFileById: id => ({ makeCopy: name => { const nid = '1COPY' + crypto.randomBytes(14).toString('hex'); const src = store.books[id]; const b = makeBook(store, nid, name); b.sheets = JSON.parse(JSON.stringify(src.sheets)); return { getId: () => nid }; }, setTrashed: () => {} }) };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(codePath, 'utf8'), ctx, { filename: 'Code.gs' });
+  // 엔진 파일 여러 개(Code.gs + engine/e01…)는 앱 스크립트처럼 같은 전역에서 차례로 따로 읽는다 (파일마다 다른 스크립트 → 함수 끌어올림도 파일 안에서만)
+  [].concat(codePath).forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: require('path').basename(f) }));
   if (opts.after) vm.runInContext(opts.after, ctx);
   return ctx;
 }
