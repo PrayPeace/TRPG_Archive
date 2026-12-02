@@ -83,4 +83,20 @@ ok('연결 안 된 방에는 다른 방에서 쓰던 코드를 채워 줌 (연�
 delete st.props.archiveDefault; st.props.hostedRooms = JSON.stringify([nid]);
 const sg2 = run(ex(), 'kArchive()');
 ok('기억해 둔 코드가 없으면 엔진의 다른 방 설정에서 찾아 줌', sg2.suggest && sg2.suggest.code === URL + '#' + KEY && !!st.props.archiveDefault, JSON.stringify(sg2));
+// 12-02: 전체 초기화 뒤 같은 방을 다시 써도 예전에 보낸 1회차 기록을 덮지 않는다 (서고 이름표에 '대'를 붙임)
+st.seogo = (b) => b.key === KEY ? { ok: true, row: 7, added: true } : { ok: false, error: 'key' };
+run(ex(), `kArchiveSet('${URL}#${KEY}', '프레이피스')`); st.fetches.length = 0;
+run(ex(), "kArchiveSend('1')");
+const id0 = ((st.fetches[0] || {}).b || {}).id || '';
+ok('초기화 전 이름표는 예전 그대로 (r방태그#1)', /^r[a-z0-9]{8}#1$/.test(id0), id0);
+run(ex(), 'clearLog(true)');
+ok('보낸 적이 있는 방을 전체 초기화하면 다음 대로 넘어가고 보낸 표시는 비움', run(ex(), "getConf('archiveGen')") === '1' && JSON.stringify(run(ex(), "confJson('archiveSent', {})")) === '{}');
+run(ex(), 'clearLog(true)');
+ok('보낸 것 없이 다시 초기화하면 대는 그대로', run(ex(), "getConf('archiveGen')") === '1');
+post(ex(), { action: 'lines', pw: 'pwA', items: [{ uid: 'N1', name: '프레이피스', session: '1', t: new Date(base + 2e7).toISOString(), text: '새 캠페인 첫날' }] });
+run(ex(), "withLock(20000, () => { sheet(SH.SUM).appendRow(['1','2026-12-02 13:00:00','2026-12-02 13:30:00', enc('【역】\\n- 기차를 기다림'),'','']); bump('sumVer'); })");
+st.fetches.length = 0;
+run(ex(), "kArchiveSend('1')");
+const id1 = ((st.fetches[0] || {}).b || {}).id || '';
+ok('초기화 뒤 새 1회차는 다른 이름표(r방태그g1#1)로 가서 예전 기록과 따로 쌓임', id1 === id0.replace('#1', 'g1#1') && /^r[a-z0-9]{4,12}#\d{1,5}$/.test(id1), id0 + ' → ' + id1);
 done();
