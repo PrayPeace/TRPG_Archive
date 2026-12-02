@@ -71,7 +71,7 @@ const AI_EFFORT = 'medium';
 // 자동 요약을 건너뛰는 기준: 새 대화가 이 글자 수보다 적거나 마스터 발언이 없으면 이번 5분은 쉬고, 그래도 SUM_MAX_WAIT가 지나면 요약한다
 const SUM_MIN_CHARS = 1500;
 const SUM_MAX_WAIT = 9 * 60 * 1000;
-const CODE_VER = '2026-12-02.40';          // 이 파일의 판. 화면(index.html)의 APP_VER와 같아야 한다 (다르면 마스터 탭에 알림이 뜬다)
+const CODE_VER = '2026-12-02.41';          // 이 파일의 판. 화면(index.html)의 APP_VER와 같아야 한다 (다르면 마스터 탭에 알림이 뜬다)
 const TZ = 'Asia/Seoul';
 
 const SH = {
@@ -1292,7 +1292,7 @@ function allData() {
     .map(r => { let a = {}; try { a = JSON.parse(decS(r[4]) || '{}'); } catch (e) {} return { time: String(r[0]), session: String(r[1]), url: decS(r[3]), title: a.title || '', text: a.text || '', description: a.description || '' }; });
   return {
     ok: true, v: versions(), summaries: sums, notes: readNotes() || emptyNotes(), characters: chars, images: imgs,
-    story: storyText(), rule: ruleInfo(), roomTitle: roomTitle(), glossary: getConf('glossary'), keeperName: getConf('keeperName') || '',
+    story: storyText(), rule: ruleInfo(), roomTitle: roomTitle(), archiveOn: archiveLinked() ? (String(getConf('archiveMe') || '') || true) : false, glossary: getConf('glossary'), keeperName: getConf('keeperName') || '',
     charUrl: getConf('charUrl'), charMap: confJson('charMap', []), colors: confJson('colors', {}),
     corrections: confJson('corrections', []),
     recap: confJson('recap', null), awards: confJson('awards', null),     // 마스터가 '공개'를 누른 것만 들어 있다
@@ -3320,6 +3320,7 @@ function keeperTool(b) {
     case 'kAwardsPublish': return kAwardsPublish(b.session, b.items, b.rv, b.draftId);
     case 'kAwardsOff':     return withLock(20000, () => { setConf('awards', ''); bump('sumVer'); return { ok: true }; });
     case 'kFeedback':      return kFeedback(b.session, !!b.full);
+    case 'kAudit':         return kAudit(b.session);                        // 🩺 요약 품질 점검 (AI 없음)
   }
   return null;
 }
@@ -4215,6 +4216,69 @@ function kAwardsPublish(session, items, rv, draftId) {
 
 /* ───────────── 마스터링 피드백 (마스터만 봄) ─────────────
  * full이 참일 때만 '사건의 진상 전체'를 AI에 보낸다. 꺼져 있으면 핵심 단서와 장면 제목만 보낸다. 보낸 범위는 sent로 돌려준다. */
+/* ═══ 🩺 요약 품질 점검 (12-02, AI 호출 0번) ═══
+ * 실제 세션이 끝난 뒤 마스터가 누르면, 대화 원문과 공개된 요약·정리를 비교해 "사람이 확인할 후보"를 숫자와 함께 뽑는다.
+ *  ① 요약이 없는 시간대   ② 마스터가 여러 번 말한 낱말이 요약에 없음(빠진 사건 후보)   ③ 정리에 있는데 대화에 없는 이름(지어냄·잘못 들음 후보)
+ *  ④ 판정 성공/실패가 대화와 반대로 적힌 곳   ⑤ 마스터 자료의 비밀 칸에만 있는 낱말이 공개 화면에 나옴(스포일러 후보)
+ * 정규식·낱말 비교라서 "후보"일 뿐이다. 마스터가 근거 줄을 보고 맞다/아니다를 정한다. auditCore는 시트를 읽지 않아 시험할 수 있다. */
+const AUDIT_STOP = new Set(('그리고 그래서 그러면 그런데 하지만 그럼 이제 일단 근데 아니 진짜 정말 혹시 우리 저희 여기 거기 저기 이거 그거 저거 지금 오늘 다음 이번 하나 두개 사람 생각 느낌 ' +
+  '있어요 없어요 했어요 해요 합니다 했습니다 있습니다 없습니다 됩니다 같아요 하는 하고 해서 했다 있다 없다 된다 한다 보면 보니 그냥 너무 많이 조금 다시 계속 먼저 바로 같이 모두 ' +
+  '판정 굴림 주사위 성공 실패 대성공 대실패 체크 탐사자 마스터 키퍼 플레이어 세션 장면 시작 끝 요약 정리 번호 사실 이유 방법 시간 장소 모습 이야기 소리 정도 부분 처음 마지막').split(' '));
+function auditWords(t) {
+  const out = [];
+  String(t || '').replace(/[0-9A-Za-z가-힣]+/g, w => {
+    w = w.replace(/(에게서|에서는|으로는|에게는|에는|에게|에서|으로|부터|까지|처럼|보다|이랑|하고|이나|이라|이다|입니다|이에요|예요|은|는|이|가|을|를|에|의|와|과|도|만|로|랑|께|야|요)$/, '');
+    if (w.length >= 2 && !AUDIT_STOP.has(w) && !/^\d{1,2}$/.test(w)) out.push(w);
+    return w;
+  });
+  return out;
+}
+function auditCore(o) {
+  const lines = (o.lines || []).filter(l => String(l.text || '').trim()), sums = o.sums || [], keeper = String(o.keeper || '').trim();
+  const sumText = sums.map(x => String(x.text || '')).join('\n'), pubText = [sumText, o.story || '', o.notesText || ''].join('\n');
+  const talk = lines.map(l => String(l.text)).join('\n'), allTalk = String(o.allTalk || talk);
+  const R = { lines: lines.length, sums: sums.length, gaps: [], missing: [], names: [], flips: [], leaks: [] };
+  // ① 요약이 없는 시간대: 10분 단위로, 말이 충분히 있었는데(추임새 빼고 100자 이상) 어느 요약 구간에도 들지 않는 곳
+  const spans = sums.map(x => [tms(x.from), tms(x.to)]).filter(x => x[0] && x[1]);
+  const bk = {};
+  lines.forEach(l => { const t = tms(l.time); if (!t || isFiller(l.text)) return; const k = Math.floor(t / 600000); (bk[k] = bk[k] || { n: 0, first: l }).n += String(l.text).replace(/\s+/g, '').length; });
+  Object.keys(bk).sort().forEach(k => { const b = bk[k], t0 = k * 600000, t1 = t0 + 600000; if (b.n >= 100 && !spans.some(s => s[0] < t1 && s[1] >= t0)) R.gaps.push({ at: b.first.time, id: b.first.id, chars: b.n }); });
+  // ② 마스터가 두 번 넘게 말한 낱말(또는 마스터 자료의 이름)이 요약 어디에도 없음
+  const kc = {}, first = {};
+  lines.forEach(l => { if (keeper && l.name !== keeper) return; auditWords(l.text).forEach(w => { kc[w] = (kc[w] || 0) + 1; if (!first[w]) first[w] = l.id; }); });
+  const kbNames = (o.kbNames || []).filter(n => n && n.length >= 2);
+  const imp = Object.keys(kc).filter(w => kc[w] >= 3 || kbNames.some(n => n.indexOf(w) >= 0 && w.length >= 2 && kc[w] >= 1 && n.length - w.length <= 2));
+  R.keyWords = imp.length;
+  imp.forEach(w => { if (sumText.indexOf(w) < 0) R.missing.push({ word: w, n: kc[w], id: first[w] }); });
+  R.missing.sort((a, b) => b.n - a.n);
+  R.coverage = imp.length ? Math.round(100 * (imp.length - R.missing.length) / imp.length) : null;
+  // ③ 정리(NPC·장소·탐사자)에 있는 이름인데 이 방 대화 어디에도 앞 두 글자조차 나오지 않음
+  (o.noteNames || []).forEach(x => { const n = String(x.name || '').trim(); if (n.length < 2) return; const head = n.replace(/\s.*$/, '').slice(0, 2); if (allTalk.indexOf(head) < 0) R.names.push({ name: n, sec: x.sec }); });
+  // ④ 판정 결과: 대화에 "기능 … 성공/실패"가 한쪽으로만 나왔는데 요약에는 그 기능이 반대 결과로 적힘
+  const res = {}, RX = /([가-힣A-Za-z]{2,8})\s*(?:판정|체크|굴림|롤)?[^\n.!?]{0,14}?(대성공|대실패|성공|실패)/g;
+  lines.forEach(l => { let m; RX.lastIndex = 0; while ((m = RX.exec(String(l.text)))) { if (AUDIT_STOP.has(m[1])) continue; const ok = /성공/.test(m[2]); (res[m[1]] = res[m[1]] || { ok: 0, no: 0, id: l.id })[ok ? 'ok' : 'no']++; } });
+  sumText.split('\n').forEach(t => { let m; RX.lastIndex = 0; while ((m = RX.exec(t))) { const r = res[m[1]]; if (!r) continue; const ok = /성공/.test(m[2]); if ((ok && r.ok === 0 && r.no > 0) || (!ok && r.no === 0 && r.ok > 0)) R.flips.push({ skill: m[1], sum: t.trim().slice(0, 120), id: r.id }); } });
+  // ⑤ 마스터 자료의 비밀 칸(진상·NPC 비밀·숨은 장소)에만 있는 낱말이 공개 요약·줄거리·정리에 나옴 (대화에는 한 번도 안 나옴)
+  const sec = {}; auditWords(o.kbSecret || '').forEach(w => { sec[w] = 1; });
+  Object.keys(sec).forEach(w => { if (pubText.indexOf(w) >= 0 && allTalk.indexOf(w) < 0) R.leaks.push({ word: w }); });
+  R.missing = R.missing.slice(0, 20); R.names = R.names.slice(0, 20); R.flips = R.flips.slice(0, 10); R.leaks = R.leaks.slice(0, 20);
+  R.verdict = R.leaks.length || R.flips.length ? '확인 필요 (스포일러·판정 후보 있음)' : R.gaps.length || (R.coverage != null && R.coverage < 70) || R.names.length > 2 ? '확인 필요' : '큰 문제 없어 보임';
+  return R;
+}
+function kAudit(session) {
+  session = String(session || getConf('session') || '');
+  const rows = allLineRows(), lines = rows.filter(l => String(l.session) === session).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : a.id - b.id));
+  if (!lines.length) return { ok: true, session, empty: true };
+  const sums = SS().getSheetByName(SH.SUM).getDataRange().getValues().slice(1).filter(r => String(r[0]) === session).map(r => ({ from: String(r[1]), to: String(r[2]), text: decS(r[3]) }));
+  const notes = readNotes() || emptyNotes(), noteNames = [];
+  ['npcs', 'places', 'pcs'].forEach(k => (notes[k] || []).forEach(x => { if (x && x.name) noteNames.push({ name: x.name, sec: k }); }));
+  const notesText = SECTIONS.map(k => (notes[k] || []).map(x => Object.keys(x).filter(f => !/^(id|src|img|url|portrait)$/.test(f) && typeof x[f] === 'string').map(f => x[f]).join(' ')).join('\n')).join('\n');
+  let kb = null; try { kb = kbRead(); } catch (e) {}
+  const kbNames = kb ? [].concat(kb.npcs.map(x => x.name), kb.places.map(x => x.name)).filter(Boolean) : [];
+  const kbSecret = kb ? [kb.truth].concat(kb.npcs.map(x => [x.secret, x.motive, x.lies, x.knows].filter(Boolean).join(' ')), kb.places.map(x => x.hidden || '')).join('\n') : '';
+  const r = auditCore({ lines, sums, keeper: getConf('keeperName') || '', story: storyText(), notesText, noteNames, kbNames, kbSecret, allTalk: rows.map(l => String(l.text)).join('\n') });
+  return Object.assign({ ok: true, session, kb: !!(kb && (kb.truth || kb.npcs.length)) }, r);
+}
 function kFeedback(session, full) {
   const rv = getConf('resetVer') || '0', gen = getConf('kbGen') || '0';
   session = sessOf(session);

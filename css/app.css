@@ -609,3 +609,18 @@ html[data-theme=etc] #rBg .rb-pat{background:radial-gradient(ellipse 70% 45% at 
 #verTag{position:fixed;left:8px;bottom:6px;z-index:15;font-size:11px;color:var(--dim);opacity:.6;pointer-events:none;letter-spacing:.02em}
 #verTag:empty{display:none}
 #verTag.diff{opacity:.85;color:#d8b060}
+
+/* 12-02: 입장 화면 접는 칸, 휴대폰에서 참여자 칸 접기 */
+.jmore{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.jmore summary{cursor:pointer;color:var(--dim);font-size:13px}
+.jmore[open] summary{margin-bottom:4px}
+.whoTog{display:none;margin-left:6px}
+#whoCount{color:var(--faint);font-weight:500}
+@media (max-width:860px){
+  #whoHead{cursor:pointer;margin:0}
+  .whoTog{display:inline}
+  #whoBox:not(.open) #whoList,#whoBox:not(.open) .note{display:none}
+  #whoBox.open #whoHead{margin-bottom:10px}
+  #whoBox.open .whoTog{transform:rotate(180deg);display:inline-block}
+  .side .box{padding:10px 14px}
+}

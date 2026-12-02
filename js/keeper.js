@@ -224,7 +224,7 @@ $('imgGo').onclick = async () => {
 const K = { d: null, view: '', sess: '', digesting: false, stop: false, digestErr: '', epoch: 0, rv: null, gen: null,
   stats: {}, statsRv: {}, aw: {}, awMeta: {}, npcF: null, rollF: null, kbF: null, npcR: null, rollR: null, recapF: {}, ccf: null,
   boardFull: false, fbFull: false, upNote: '', uploading: false };
-const APP_VER = '2026-12-02.40';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
+const APP_VER = '2026-12-02.41';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
 const KVIEWS = [['now', '지금 장면'], ['board', '현황판'], ['npc', 'NPC 반응'], ['roll', '판정 보조'], ['kb', '시나리오 자료'], ['recap', '시작 카드'], ['awards', '시상식'], ['feedback', '피드백']];
 const LEVELS = ['대성공', '극단적 성공', '어려운 성공', '성공', '실패', '대실패'];
 const LEVEL_FIELD = { '대성공': 'extreme', '극단적 성공': 'extreme', '어려운 성공': 'hard', '성공': 'success', '실패': 'fail', '대실패': 'fumble' };
@@ -1492,6 +1492,7 @@ function kvFeedback(box){
   ai.onclick = async () => { const r = await kDo(ai, 'AI가 세션을 돌아보는 중…', { action: 'kFeedback', session: sess, full: K.fbFull }, msg); K.fbFull = false; if (!r.ok) kRender(); if (r.ok) { K.stats[sess] = r.stats; K.statsRv[sess] = r.rv; await kLoad(); } };
   box.append(el('div', 'ksent', 'AI에 보내는 자료: 숫자 통계 · 이 세션의 요약 · 정리본의 핵심 단서 ' + d.kb.clues.filter(c => c.core).length + '개 · 장면 제목 ' + d.kb.scenes.length + '개. "사건의 진상" 글 전체는 위 칸을 켰을 때만 보내요.' +
     (fb ? ' · 지금 보이는 피드백을 만들 때: ' + (fb.sent ? '진상 전체 ' + (fb.sent.truth ? '포함' : '미포함') : '예전 버전에서 만든 것이라 진상 전체가 포함됐어요') : '')));
+  kvAudit(box, sess);
   box.append(el('div', 'note', '마스터만 보는 화면이에요. 받아쓰기 글자만 보고 하는 분석이라 목소리·분위기는 반영되지 않아요. 숫자는 정확하고, AI 의견은 📎 근거를 눌러 확인하면서 참고하세요.'));
   if (st && !st.empty) {
     box.append(kH('숫자로 본 세션 ' + sess, st.lines + '줄 · ' + Math.floor(st.minutes / 60) + '시간 ' + (st.minutes % 60) + '분 (조용한 구간 뺀 ' + st.activeMinutes + '분)'));
@@ -1560,3 +1561,30 @@ function renderPubCards(d){
 }
 
 
+
+/* ── 🩺 요약 품질 점검 (12-02, AI 호출 0번): 실제 세션 뒤 원문과 공개 요약을 비교해 사람이 확인할 후보를 보여 준다 ── */
+function kvAudit(box, sess){
+  K.audit = K.audit || {};
+  const wrap = el('div', 'kcard'); wrap.style.marginBottom = '12px'; box.append(wrap);
+  const head = el('div', 'row'); const b = el('button', '', K.audit[sess] ? '🩺 다시 점검' : '🩺 요약 품질 점검 (AI 호출 0번)'); b.id = 'kAuditBtn'; const msg = el('span', 'note');
+  head.append(b, msg); wrap.append(head);
+  b.onclick = async () => { const r = await kDo(b, '원문과 비교하는 중…', { action: 'kAudit', session: sess }, msg); if (r.ok) { K.audit[sess] = r; kRender(); } };
+  const r = K.audit[sess];
+  if (!r) { wrap.append(el('div', 'note', '세션이 끝난 뒤 눌러 보세요. 대화 원문과 공개된 요약·정리를 비교해 빠진 사건, 대화에 없는 이름, 뒤바뀐 판정, 마스터 자료가 새어 나간 곳의 "후보"를 뽑아 줘요. 후보는 근거 줄을 눌러 직접 확인하세요.')); return; }
+  if (r.empty) { wrap.append(el('div', 'note', '이 세션에는 대화가 없어요.')); return; }
+  const good = /큰 문제 없어/.test(r.verdict);
+  const top = el('div'); top.style.cssText = 'font-weight:700;margin:8px 0 4px;color:' + (good ? 'var(--green)' : 'var(--gold2)'); top.textContent = (good ? '✔ ' : '⚠ ') + r.verdict; wrap.append(top);
+  wrap.append(el('div', 'note', '대화 ' + r.lines + '줄 · 요약 ' + r.sums + '칸 · 마스터 핵심 낱말 ' + r.keyWords + '개 중 요약에 나온 비율 ' + (r.coverage == null ? '-' : r.coverage + '%') + (r.kb ? '' : ' · 마스터 자료가 비어 있어 스포일러 점검은 하지 못했어요')));
+  const sect = (title, items, fmt, empty) => {
+    const d = el('div'); d.style.marginTop = '8px'; d.append(el('b', '', title + ' ' + items.length));
+    if (!items.length) { d.append(el('span', 'note', ' · ' + empty)); wrap.append(d); return; }
+    const ul = el('ul'); ul.style.cssText = 'margin:4px 0 0 18px;padding:0';
+    items.forEach(x => { const li = el('li'); const t = fmt(x); li.append(t.text); if (t.id) { const a = el('a', '', ' 📎 #' + t.id); a.href = '#'; a.onclick = e => { e.preventDefault(); showEvidence({ ids: String(t.id), session: sess }, title); }; li.append(a); } ul.append(li); });
+    d.append(ul); wrap.append(d);
+  };
+  sect('요약이 없는 시간대', r.gaps, x => ({ text: x.at.slice(11, 16) + ' 무렵 (' + x.chars + '자)', id: x.id }), '없음');
+  sect('요약에 안 나온 마스터 낱말 (빠진 사건 후보)', r.missing, x => ({ text: '"' + x.word + '" · 마스터가 ' + x.n + '번 말함', id: x.id }), '없음');
+  sect('대화에 없는 이름 (지어냄·잘못 들음 후보)', r.names, x => ({ text: x.name + ' (' + ({ npcs: 'NPC', places: '장소', pcs: '탐사자' }[x.sec] || x.sec) + ' 정리)' }), '없음');
+  sect('판정 결과가 반대로 적힌 곳', r.flips, x => ({ text: x.skill + ': 요약 "' + x.sum + '"', id: x.id }), '없음');
+  sect('스포일러 후보 (마스터 비밀 칸에만 있는 낱말이 공개 화면에)', r.leaks, x => ({ text: '"' + x.word + '"' }), r.kb ? '없음' : '확인 못 함');
+}

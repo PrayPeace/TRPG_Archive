@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon.png?v=2">
 <link rel="apple-touch-icon" href="icon.png?v=2">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="css/app.css?v=2026-12-02.40">
+<link rel="stylesheet" href="css/app.css?v=2026-12-02.41">
 </head>
 <body>
 
@@ -23,13 +23,16 @@
 <div id="join" class="join hide">
   <div class="brand" style="margin-bottom:14px"><i>✦</i>TRPG Archive</div>
   <h1>입장</h1>
-  <p class="note">마스터가 보내 준 링크로 들어오면 방 주소와 비밀번호는 채워져 있어요. 이름만 적으면 됩니다.</p>
-  <label>내 이름 (회의록에 붙는 이름)</label>
-  <input id="jName" placeholder="예: 프레이피스">
-  <label>방 주소</label>
-  <input id="jUrl" placeholder="https://script.google.com/macros/s/…/exec">
-  <label>방 비밀번호</label>
-  <input id="jPw" type="password">
+  <p class="note">닉네임만 적고 <b>입장</b>을 누르면 돼요. 마스터가 보내 준 링크로 들어왔다면 방 주소와 비밀번호는 이미 채워져 있어요.</p>
+  <label for="jName">내 닉네임 (회의록에 붙는 이름)</label>
+  <input id="jName" placeholder="예: 프레이피스" autocomplete="nickname" enterkeyhint="go">
+  <details id="jMore" class="jmore">
+    <summary id="jMoreSum">방 주소 · 비밀번호</summary>
+    <label for="jUrl">방 주소</label>
+    <input id="jUrl" placeholder="https://script.google.com/macros/s/…/exec">
+    <label for="jPw">방 비밀번호</label>
+    <input id="jPw" type="password">
+  </details>
   <div class="row" style="margin-top:16px"><button class="pri" id="jGo">입장</button><span id="jMsg" class="note"></span></div>
   <div id="jRooms" class="row" style="margin-top:12px;flex-wrap:wrap"></div>
 </div>
@@ -80,8 +83,8 @@
 
   <div class="wrap">
     <aside class="side">
-      <div class="box">
-        <h4>참여자</h4>
+      <div class="box" id="whoBox">
+        <h4 id="whoHead" role="button" tabindex="0" aria-expanded="false">참여자 <span id="whoCount"></span><span class="whoTog" aria-hidden="true">▾</span></h4>
         <div id="whoList"></div>
         <div class="note" style="margin-top:10px">🎙 받아쓰는 중 · 🔇 꺼 둠 · 흐린 이름은 접속 끊김</div>
       </div>
@@ -310,13 +313,13 @@
 <div id="alertBox" aria-live="assertive"></div>
 <div id="srLive" class="sr-only" aria-live="polite"></div>
 
-<script src="js/core.js?v=2026-12-02.40"></script>
-<script src="js/room.js?v=2026-12-02.40"></script>
-<script src="js/export.js?v=2026-12-02.40"></script>
-<script src="js/live.js?v=2026-12-02.40"></script>
-<script src="js/keeper.js?v=2026-12-02.40"></script>
-<script src="js/lobby.js?v=2026-12-02.40"></script>
-<script src="js/find.js?v=2026-12-02.40"></script>
-<script src="js/main.js?v=2026-12-02.40"></script>
+<script src="js/core.js?v=2026-12-02.41"></script>
+<script src="js/room.js?v=2026-12-02.41"></script>
+<script src="js/export.js?v=2026-12-02.41"></script>
+<script src="js/live.js?v=2026-12-02.41"></script>
+<script src="js/keeper.js?v=2026-12-02.41"></script>
+<script src="js/lobby.js?v=2026-12-02.41"></script>
+<script src="js/find.js?v=2026-12-02.41"></script>
+<script src="js/main.js?v=2026-12-02.41"></script>
 </body>
 </html>

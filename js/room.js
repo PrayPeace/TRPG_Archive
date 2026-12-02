@@ -254,6 +254,7 @@ function redrawLog(){ renderLog(); }
 let keeperName = '';
 function renderWho(list){
   const box = $('whoList'); box.innerHTML = '';
+  setTimeout(() => { try { $('whoCount').textContent = '· ' + box.querySelectorAll('.who:not(.off)').length + '명'; } catch (_) {} }, 0);
   const me = (list || []).find(p => p.name === cfg.name);
   const items = (list || []).slice().sort((a, b) => (b.online - a.online) || (a.name === keeperName ? -1 : b.name === keeperName ? 1 : a.name.localeCompare(b.name)));
   if (!me) items.unshift({ name: cfg.name, online: true, mic: micStatus });
@@ -1155,3 +1156,8 @@ async function radarEvidence(e){
     r.lines.forEach(l => { const d = el('div', 'evl' + (l.focus ? ' on' : '')); d.append(el('b', '', (l.name || '') + ': '), document.createTextNode(l.text || '')); box.append(d); });
   } catch (err) { box.innerHTML = ''; box.append(el('div', 'note', '연결이 끊겼어요')); }
 }
+
+// 12-02: 휴대폰에서는 참여자 칸을 접어 두고, 제목을 눌러 펼친다 (넓은 화면은 언제나 펼침)
+(() => { const h = $('whoHead'), b = $('whoBox'); if (!h || !b) return;
+  const tog = () => { b.classList.toggle('open'); h.setAttribute('aria-expanded', b.classList.contains('open')); };
+  h.onclick = tog; h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } }; })();

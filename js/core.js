@@ -116,13 +116,24 @@ function recolor(){
 
 /* ── 입장 ── */
 function showJoin(msg){
-  $('join').classList.remove('hide'); $('app').classList.add('hide');
+  $('join').classList.remove('hide'); $('app').classList.add('hide'); if ($('lobby')) $('lobby').classList.add('hide');
   $('jName').value = cfg.name; $('jUrl').value = S.get('t_url') || ''; $('jPw').value = cfg.pw;
+  joinMore();
   if (msg) $('jMsg').textContent = msg;
+  setTimeout(() => { try { (($('jName').value.trim() && !$('jMore').open) ? $('jGo') : ($('jName').value.trim() ? $('jUrl') : $('jName'))).focus(); } catch (_) {} }, 50);
 }
+// 방 주소·비밀번호가 채워져 있으면 접어 두고(손댈 일 없음), 비어 있으면 펼쳐 둔다
+function joinMore(){
+  const has = !!($('jUrl').value.trim() && $('jPw').value.trim());
+  $('jMore').open = !has;
+  $('jMoreSum').textContent = has ? '방 주소 · 비밀번호 (채워져 있어요 · 바꿀 때만 열기)' : '방 주소 · 비밀번호 (마스터에게 받은 것을 넣어 주세요)';
+}
+$('jName').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) $('jGo').click(); });
+$('jPw').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) $('jGo').click(); });
 $('jGo').onclick = async () => {
   const name = $('jName').value.trim(), url = scriptUrl($('jUrl').value), pw = $('jPw').value.trim();
-  if (!name || !url || !pw) { $('jMsg').textContent = '세 칸을 모두 채워 주세요'; return; }
+  if (!name) { $('jMsg').textContent = '닉네임을 적어 주세요'; $('jName').focus(); return; }
+  if (!url || !pw) { $('jMore').open = true; $('jMsg').textContent = '방 주소와 비밀번호가 필요해요 (마스터가 보내 준 링크로 들어오면 채워져 있어요)'; (!url ? $('jUrl') : $('jPw')).focus(); return; }
   $('jMsg').textContent = '확인 중…'; cfg.url = url; cfg.pw = pw;
   try {
     const r = await api('ping');

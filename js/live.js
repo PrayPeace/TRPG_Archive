@@ -235,6 +235,7 @@ function sendState(){
   else if (n) { txt = '보내는 중 ' + n + '줄'; cls = 'send'; }
   else if (nf) { txt = '⚠ 저장 못 한 말 ' + nf + '줄 (설정 탭에서 복사)'; cls = 'sendErr'; }
   else if (ng) { txt = '⚠ 기록이 빠졌을 수 있는 구간 ' + ng + '곳'; cls = 'sendErr'; }
+  else if (sentOnce) { txt = '✔ 내 말 저장됨'; cls = 'on'; }
   pill.classList.toggle('hide', !txt); pill.className = 'chip net ' + cls + (txt ? '' : ' hide');
   pill.lastChild.textContent = txt; pill.title = sendErr ? '마지막 오류: ' + sendErr + ' (자동으로 다시 보내요)' : '내 말이 시트에 저장됐는지';
   st.className = 'sendst' + ((sendErr && n) || mem || fm ? ' warn' : '');
