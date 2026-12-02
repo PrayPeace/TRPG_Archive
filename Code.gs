@@ -71,7 +71,7 @@ const AI_EFFORT = 'medium';
 // 자동 요약을 건너뛰는 기준: 새 대화가 이 글자 수보다 적거나 마스터 발언이 없으면 이번 5분은 쉬고, 그래도 SUM_MAX_WAIT가 지나면 요약한다
 const SUM_MIN_CHARS = 1500;
 const SUM_MAX_WAIT = 9 * 60 * 1000;
-const CODE_VER = '2026-11-29.39';          // 이 파일의 판. 화면(index.html)의 APP_VER와 같아야 한다 (다르면 마스터 탭에 알림이 뜬다)
+const CODE_VER = '2026-12-02.40';          // 이 파일의 판. 화면(index.html)의 APP_VER와 같아야 한다 (다르면 마스터 탭에 알림이 뜬다)
 const TZ = 'Asia/Seoul';
 
 const SH = {
@@ -1565,6 +1565,9 @@ const MYREC_VER = '3';
  * 서고 주인(archiveMe): 서고 세션 로그의 '대장PC'를 고를 받아쓰기 이름. PL 목록에서는 빠진다. */
 function archiveLinked() { return !!(getConf('archiveUrl') && getConf('archiveKey')); }
 function roomTag() { return 'r' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, ssId(), Utilities.Charset.UTF_8)).replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toLowerCase(); }
+/* 서고에 보내는 세션 이름표. 전체 초기화로 세션 번호가 1로 돌아가도 예전에 보낸 기록을 덮지 않게, 초기화한 '대'(archiveGen)를 방 태그 뒤에 붙인다 (12-02).
+ * 0대(초기화 전, 지금까지 보낸 것)는 예전 그대로 'r방태그#세션' → 이미 보낸 기록의 이름표는 바뀌지 않는다. 1대부터 'r방태그g1#세션' */
+function archiveId(sess) { const g = +(getConf('archiveGen') || 0); return roomTag() + (g > 0 ? 'g' + g : '') + '#' + sess; }
 function archivePayload(sess, rec) {
   const owner = String(getConf('archiveMe') || '').trim(), keeper = String(getConf('keeperName') || '').trim();
   const chars = sheet(SH.CHAR).getDataRange().getValues().slice(1).map(r => { let c = {}; try { c = JSON.parse(decS(r[2]) || '{}'); } catch (e) {} c = cardClean(c); return { player: decS(r[1]), name: c.name || decS(r[0]) }; }).filter(c => c.name);
@@ -1573,7 +1576,7 @@ function archivePayload(sess, rec) {
   pl = pl.filter((w, i) => pl.indexOf(w) === i);
   const mine = (chars.find(c => owner && c.player === owner) || {}).name || '';
   const g = rec.glance || {}, m = rec.memo || {};
-  return { op: 'trpg_in', key: String(getConf('archiveKey') || ''), v: 1, id: roomTag() + '#' + sess, room: roomTitle(), rule: ruleInfo().name, sess: String(sess),
+  return { op: 'trpg_in', key: String(getConf('archiveKey') || ''), v: 1, id: archiveId(sess), room: roomTitle(), rule: ruleInfo().name, sess: String(sess),
     title: String(rec.title || roomTitle()).slice(0, 120), kp: keeper === owner ? '나' : keeper, pl: pl.slice(0, 12), myPc: keeper === owner ? '' : mine,
     date: rec.date || '', play: rec.play || null, one: String(g.one || '').slice(0, 200), keys: String(g.keys || '').slice(0, 300),
     ending: String(rec.ending || g.ending || '').slice(0, 400), epilogue: (rec.epilogue || []).slice(0, 20),
@@ -3165,6 +3168,9 @@ function clearLog(all) {
       wipe(SH.IMG);
       writeNotes(emptyNotes());
       setConf('session', '1'); setConf('sessionAt', '0'); setConf('corrections', '[]');
+      // 서고에 보낸 적이 있으면 다음 '대'로 넘긴다 → 새 1회차가 예전 1회차 기록을 덮지 않고 새 기록으로 들어간다
+      if (Object.keys(confJson('archiveSent', {})).length) setConf('archiveGen', String(+(getConf('archiveGen') || 0) + 1));
+      setJson('archiveSent', {});
       bump('imgVer'); bump('notesVer');
     }
     bump('sumVer'); bump('resetVer');
