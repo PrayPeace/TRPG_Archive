@@ -2,10 +2,10 @@
 name: 엔진 시험
 on:
   pull_request:
-    paths: [Code.gs, tests/**, tools/**, .github/workflows/**]
+    paths: [Code.gs, 'engine/**', tests/**, tools/**, .github/workflows/**]
   push:
     branches: [main]
-    paths: [Code.gs, tests/**, tools/**]
+    paths: [Code.gs, 'engine/**', tests/**, tools/**]
 permissions: { contents: read }
 jobs:
   test:

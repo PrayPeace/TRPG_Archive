@@ -10,6 +10,21 @@ ok('엔진의 키 줄은 그대로', m.includes("sk-real-") && m.includes("const
 ok('나머지는 저장소 판', !m.includes("CODE_VER = 'OLD'") && m.length > repo.length - 200);
 let stop = ''; try { merge(eng.replace(/^const ROOM_PW .*$/m, ''), repo); } catch (e) { stop = e.message; }
 ok('키 줄을 못 찾으면 멈춤', /ROOM_PW/.test(stop));
+// 12-02: 나눈 엔진 올리기 준비 (Code.gs 키 보존 + eNN 파일 교체 + 올리는 순서)
+{
+  const os = require('os'), { stage } = require('../tools/engine-stage.js');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'eng-'));
+  fs.writeFileSync(path.join(d, 'Code.gs'), eng); fs.writeFileSync(path.join(d, 'e99_old.gs'), 'function gone(){}'); fs.writeFileSync(path.join(d, 'appsscript.json'), '{}');
+  fs.writeFileSync(path.join(d, '.clasp.json'), JSON.stringify({ scriptId: 'X', rootDir: '.' }));
+  const r = stage(d, path.join(__dirname, '..'));
+  const files = fs.readdirSync(d), conf = JSON.parse(fs.readFileSync(path.join(d, '.clasp.json'), 'utf8')), code = fs.readFileSync(path.join(d, 'Code.gs'), 'utf8');
+  ok('올리기 준비: Code.gs 키는 엔진 값, 판은 저장소 판', code.includes('sk-real-1') && !code.includes("CODE_VER = 'OLD'") && r.before === 'OLD');
+  ok('올리기 준비: 예전 eNN 파일은 빼고 저장소 engine/ 파일을 모두 넣음', !files.includes('e99_old.gs') && r.parts.length >= 10 && r.parts.every(f => files.includes(f)) && files.includes('appsscript.json'), files.join(','));
+  ok('올리기 준비: 올리는 순서 Code.gs → e01 → … (앱 스크립트가 읽는 순서)', conf.filePushOrder[0] === 'Code.gs' && conf.filePushOrder.slice(1).join() === r.parts.join() && conf.scriptId === 'X');
+  const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'eng-')); fs.writeFileSync(path.join(d2, 'Code.gs'), eng); fs.writeFileSync(path.join(d2, 'Other.gs'), "const CODE_VER = 'X';");
+  let st2 = ''; try { stage(d2, path.join(__dirname, '..')); } catch (e) { st2 = e.message; }
+  ok('올리기 준비: Code.gs로 보이는 파일이 둘이면 멈춤 (아무것도 안 바꿈)', /2개/.test(st2) && fs.readFileSync(path.join(d2, 'Code.gs'), 'utf8') === eng);
+}
 const man = { dependencies: { libraries: [{ userSymbol: 'TRPG', libraryId: 'X', version: '0', developmentMode: true }] } };
 const p = pin(JSON.parse(JSON.stringify(man)), '7');
 ok('방을 버전 7에 고정(개발 모드 끔)', p.lib.version === '7' && p.lib.developmentMode === false);

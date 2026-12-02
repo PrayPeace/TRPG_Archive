@@ -22,7 +22,7 @@ ok('긴 줄거리를 줄여 씀 (세션 구분 줄은 그대로)', story.length 
 ok('줄이기 전 글을 storyBak에 남김', (bak.t || '').indexOf('119번째 일') >= 0, String(bak.t || '').length);
 ok('요약 지시: 줄거리에는 큰 일만 1~2문장, 판정·마스터 말 전달은 쓰지 말 것', /1~2문장\(150자 이내\)/.test(sawAdd) && /마스터는 ~라고 밝혔다/.test(sawAdd));
 // 줄여 쓰기 답 길이 한도 (예전 2600 → 8000)
-ok('줄여 쓰기 답 길이 한도가 넉넉함', /compactStory[^]*?, 8000\)\)\)/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'Code.gs'), 'utf8')));
+ok('줄여 쓰기 답 길이 한도가 넉넉함', /compactStory[^]*?, 8000\)\)\)/.test(require('./lib.js').engineSource()));
 // 줄거리에 덧붙인 글의 &#39; 같은 표시는 글자로 바꿔 넣음 (이번 요약의 storyAdd)
 // 실패하면 기록이 남고 줄거리는 그대로
 run(ex(), 'withLock(20000, () => storyWrite(' + JSON.stringify(long) + ', storyDoc().k))');

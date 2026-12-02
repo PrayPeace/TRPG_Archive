@@ -1,6 +1,9 @@
 const { makeStore, makeBook, execCtx } = require('./fakegas.js');
 const path = require('path'), os = require('os'), cp = require('child_process'), fs = require('fs');
-const CODE = process.env.CODE || path.join(__dirname, '..', 'Code.gs');
+// 엔진 = Code.gs + engine/e01~e13 (12-02에 나눔). 앱 스크립트에 올라가는 순서와 같게 읽는다
+const ENGINE_FILES = (() => { const root = path.join(__dirname, '..'), d = path.join(root, 'engine'); return [path.join(root, 'Code.gs')].concat(fs.existsSync(d) ? fs.readdirSync(d).filter(f => /^e\d\d_.*\.gs$/.test(f)).sort().map(f => path.join(d, f)) : []); })();
+const CODE = process.env.CODE || ENGINE_FILES;
+const engineSource = () => ENGINE_FILES.map(f => fs.readFileSync(f, 'utf8')).join('\n');
 // 예전 판 Code.gs를 git 기록에서 꺼낸다 (되돌리기·구버전 방 시험용)
 function oldCode(sha) { const f = path.join(os.tmpdir(), 'trpg_Code_' + sha + '.gs'); if (!fs.existsSync(f)) fs.writeFileSync(f, cp.execSync('git show ' + sha + ':Code.gs', { cwd: path.join(__dirname, '..'), maxBuffer: 1 << 26 })); return f; }
 const vm = require('vm');
@@ -28,4 +31,4 @@ const run = (c, s) => vm.runInContext(s, c);
 const post = (c, b, q) => run(c, `doPost({parameter:${JSON.stringify(q||{})},postData:{contents:${JSON.stringify(JSON.stringify(b))}}})`);
 let pass = 0, fail = 0; const ok = (l, v, extra) => { v ? pass++ : fail++; console.log((v ? 'PASS ' : 'FAIL ') + l + (extra ? '  ' + extra : '')); };
 const done = () => { console.log(`\n합계: PASS ${pass} / FAIL ${fail}`); if (fail) process.exitCode = 1; };
-module.exports = { makeStore, makeBook, exec, room, run, post, ok, done, oldCode, CODE };
+module.exports = { makeStore, makeBook, exec, room, run, post, ok, done, oldCode, CODE, ENGINE_FILES, engineSource };
