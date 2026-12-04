@@ -6,7 +6,7 @@
  *   node tools/release.js rollback <버전>     대상 방들을 예전 라이브러리 버전에 고정 → 배포 → /exec 응답 판 확인
  *   node tools/release.js restore <되돌림표>   중간에 끊긴 실행이 남긴 "되돌림표"(기록에 찍힌 한 줄)대로 대상 방을 바꾸기 전 상태로 되돌린다
  *   node tools/release.js drill              (연습 방 전용) 승격 → 말 하나 → 되돌리기 → 말 하나 → 다시 승격, 매번 /exec 판과 모든 발언(번호·발언ID·이름·시각·회차·원문)이 그대로인지 확인
- * 환경 변수: TARGET=prod|practice, ENGINE_SCRIPT_ID, PROD_ROOMS, PRACTICE_ROOMS(각 줄/쉼표마다 "스크립트ID:배포ID"), PRACTICE_PW(연습 방 비밀번호, drill용),
+ * 환경 변수: TARGET=prod|practice, ENGINE_SCRIPT_ID, PROD_ROOMS(+PROD_ROOMS_MORE: 나중에 더한 운영 방), PRACTICE_ROOMS(각 줄/쉼표마다 "스크립트ID:배포ID"), PRACTICE_PW(연습 방 비밀번호, drill용),
  *            ENGINE_DEPLOY_ID(선택: 엔진 웹 앱 배포ID. 없으면 엔진의 배포를 하나씩 불러 보고 찾는다), ALLOW_HOSTED_ROOMS(yes면 엔진 주소로 직접 도는 방이 있어도 계속), CODE_VER, GITHUB_SHA, STATE_FILE(되돌림표를 적을 파일)
  *
  * 방 하나의 상태는 세 가지다. 셋을 따로 적어 두고 따로 되돌린다.
@@ -270,7 +270,7 @@ const stateTxt = s => '방 ' + s.n + ': 자동 정리 라이브러리 ' + libTxt
 
 (async () => {
   const mode = process.argv[2], arg = process.argv[3];
-  const prod = parseRooms(process.env.PROD_ROOMS), practice = parseRooms(process.env.PRACTICE_ROOMS);
+  const prod = parseRooms([process.env.PROD_ROOMS, process.env.PROD_ROOMS_MORE].filter(Boolean).join('\n')), practice = parseRooms(process.env.PRACTICE_ROOMS);
   checkSeparate(prod, practice);
   if (mode === 'check') {
     // 엔진 코드를 바꾸면 개발 모드(HEAD)인 방에 바로 적용된다. 운영 방이 HEAD면 시험도 안 된 코드가 운영에 들어가므로 여기서 멈춘다

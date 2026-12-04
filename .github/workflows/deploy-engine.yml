@@ -21,6 +21,7 @@
 #   PRACTICE_ROOMS        연습 방 "스크립트ID:웹앱배포ID" (예: 테스트용 채널). 운영 방과 겹치면 안 됨
 #   PRACTICE_PW           연습 방 비밀번호 (drill이 말을 넣고 줄 수를 셈)
 #   PROD_ROOMS            운영 방 "스크립트ID:웹앱배포ID"를 줄마다 (예: 질긴 결속, 로비). 비어 있으면 엔진을 바꾸지 않고 멈춘다
+#   PROD_ROOMS_MORE       선택. 나중에 만든 운영 방(예: 펄프 유령의 집). 형식은 PROD_ROOMS와 같고 둘을 합쳐서 씀 (비밀값은 다시 볼 수 없어서 PROD_ROOMS를 고치지 않고 따로 더함)
 #   ENGINE_DEPLOY_ID      선택. 엔진 웹 앱의 배포ID. 없으면 엔진 프로젝트의 배포를 하나씩 불러 보고 웹 앱을 찾는다
 # 저장소 변수 (Variables)
 #   ALLOW_HOSTED_ROOMS    선택. yes면 엔진 주소(?room=)로 직접 도는 방이 있어도 엔진을 바꾼다 (그 방들이 모두 연습 방일 때만). 없으면 그런 방이 있을 때 멈춘다
@@ -87,6 +88,7 @@ jobs:
         env:
           ENGINE_SCRIPT_ID: ${{ secrets.ENGINE_SCRIPT_ID }}
           PROD_ROOMS: ${{ secrets.PROD_ROOMS }}
+          PROD_ROOMS_MORE: ${{ secrets.PROD_ROOMS_MORE }}
           PRACTICE_ROOMS: ${{ secrets.PRACTICE_ROOMS }}
           ENGINE_DEPLOY_ID: ${{ secrets.ENGINE_DEPLOY_ID }}
           ALLOW_HOSTED_ROOMS: ${{ vars.ALLOW_HOSTED_ROOMS }}
@@ -107,6 +109,7 @@ jobs:
         env:
           ENGINE_SCRIPT_ID: ${{ secrets.ENGINE_SCRIPT_ID }}
           PROD_ROOMS: ${{ secrets.PROD_ROOMS }}
+          PROD_ROOMS_MORE: ${{ secrets.PROD_ROOMS_MORE }}
           PRACTICE_ROOMS: ${{ secrets.PRACTICE_ROOMS }}
           PRACTICE_PW: ${{ secrets.PRACTICE_PW }}
           STATE_FILE: ${{ runner.temp }}/release-state.jsonl
