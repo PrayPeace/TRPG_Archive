@@ -178,29 +178,48 @@ function saveCharConfig(url, map) {
   return refreshCharacters(true);
 }
 
-// 시트 안의 사진 찾기: =IMAGE("주소") 수식 → 셀 안 이미지 → 셀 위에 띄운 이미지(주소가 있는 경우)
-function findPortraitSrc(sh, rows, cols) {
+/* 시트 안의 초상화 찾기 (.47): 그림 후보를 모두 모아 화면에서 가장 크게 보이는 것 하나를 고른다.
+ *  ① 셀 안 이미지(직접 올린 그림) ② =IMAGE("주소") 수식 ③ 셀 위에 띄운 이미지(주소가 있는 것만)
+ *  - 크기 = 셀(병합 범위)의 너비×높이, 띄운 이미지는 그 그림의 너비×높이
+ *  - IF·IFS·XLOOKUP·CHOOSE 안의 IMAGE는 시트 양식의 장식(조건에 따라 바뀌는 아이콘)이라 뺀다
+ *  - 글자를 읽는 범위(30칸)보다 넓게(SCAN_COLS) 본다: 캐릭터 그림이 오른쪽 멀리 있는 시트가 있다
+ * 돌려주는 값: { key: 바뀌었는지 비교할 값(셀 그림은 위치), url: 받아 올 주소 } 또는 null */
+function findPortraitSrc(sh) {
+  const cands = [];
+  let lr = 1, lc = 1;
+  try { lr = Math.max(1, Math.min(sh.getLastRow(), SCAN_ROWS)); lc = Math.max(1, Math.min(sh.getLastColumn(), SCAN_COLS)); } catch (e) {}
+  const cellArea = (r, c) => {
+    try {
+      const cell = sh.getRange(r, c), m = cell.getMergedRanges ? cell.getMergedRanges() : [], g = m && m.length ? m[0] : cell;
+      let w = 0, h = 0;
+      for (let i = 0; i < Math.min(g.getNumColumns(), 60); i++) w += sh.getColumnWidth(g.getColumn() + i);
+      for (let j = 0; j < Math.min(g.getNumRows(), 120); j++) h += sh.getRowHeight(g.getRow() + j);
+      return w * h || 1;
+    } catch (e) { return 1; }
+  };
   try {
-    const rng = sh.getRange(1, 1, rows, cols);
-    const f = rng.getFormulas();
-    for (let r = 0; r < f.length; r++) for (let c = 0; c < f[r].length; c++) {
-      const m = /IMAGE\(\s*"([^"]+)"/i.exec(f[r][c] || '');
-      if (m) return m[1];
-    }
-    const v = rng.getValues();
+    const rng = sh.getRange(1, 1, lr, lc), f = rng.getFormulas(), v = rng.getValues();
     for (let r = 0; r < v.length; r++) for (let c = 0; c < v[r].length; c++) {
       const x = v[r][c];
       if (x && typeof x === 'object' && typeof x.getContentUrl === 'function') {
-        const u = x.getContentUrl() || (x.getUrl && x.getUrl());
-        if (u) return u;
+        let u = ''; try { u = x.getContentUrl() || (x.getUrl && x.getUrl()) || ''; } catch (e) {}
+        if (u) cands.push({ key: 'cell:R' + (r + 1) + 'C' + (c + 1), url: u, area: cellArea(r + 1, c + 1), kind: 0 });
+        continue;
       }
+      const fx = f[r] && f[r][c] || '';
+      const m = /IMAGE\(\s*"([^"]+)"/i.exec(fx);
+      if (m && !/\b(IFS?|XLOOKUP|VLOOKUP|HLOOKUP|CHOOSE|SWITCH)\s*\(/i.test(fx)) cands.push({ key: m[1], url: m[1], area: cellArea(r + 1, c + 1), kind: 1 });
     }
   } catch (e) {}
   try {
-    const imgs = sh.getImages();
-    for (let i = 0; i < imgs.length; i++) { const u = imgs[i].getUrl(); if (u) return u; }
+    (sh.getImages() || []).forEach(im => {
+      let u = ''; try { u = im.getUrl() || ''; } catch (e) {}
+      if (u) cands.push({ key: u, url: u, area: (im.getWidth() * im.getHeight()) || 1, kind: 2 });
+    });
   } catch (e) {}
-  return '';
+  if (!cands.length) return null;
+  cands.sort((a, b) => b.area - a.area || a.kind - b.kind);
+  return { key: cands[0].key, url: cands[0].url };
 }
 function portraitFolder() {
   const root = imageFolder();
@@ -217,7 +236,7 @@ function googleHost(src) {
   const m = /^https:\/\/([^\/?#:@]+)(?:[\/?#]|$)/i.exec(String(src || ''));
   if (!m) return false;
   const h = m[1].toLowerCase();
-  return h === 'drive.google.com' || h === 'docs.google.com' || h === 'lh3.googleusercontent.com' || h === 'drive.usercontent.google.com';
+  return h === 'drive.google.com' || h === 'docs.google.com' || h === 'drive.usercontent.google.com' || /^lh\d*(?:-[a-z]+)?\.googleusercontent\.com$/.test(h);
 }
 function fetchPortrait(src, tab) {
   if (!/^https?:\/\//i.test(String(src || ''))) return '';
@@ -269,9 +288,9 @@ function refreshCharacters(force) {
     // 초상화: 사람이 직접 올린 사진이 우선, 아니면 시트 속 사진
     let pUrl = String(prev[5] || ''), pSrc = String(prev[6] || '');
     if (pSrc !== 'manual') {
-      const found = findPortraitSrc(sh, nr, nc);
+      const fp = findPortraitSrc(sh), found = fp ? fp.key : '';
       if (found && (found !== pSrc || !pUrl)) {
-        try { const u = fetchPortrait(found, m.tab); if (u) { pUrl = u; pSrc = found; changed = true; } } catch (e) {}
+        try { const u = fetchPortrait(fp.url, m.tab); if (u) { pUrl = u; pSrc = found; changed = true; } } catch (e) {}
       }
       if (!found && pSrc) { pUrl = ''; pSrc = ''; changed = true; }
     }
