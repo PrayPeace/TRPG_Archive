@@ -30,6 +30,28 @@ function saveBlob(blob, name){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 }
+/* 📁 세션 기록 저장 폴더 (.45): 한 번 고른 폴더(예: 티알피지\TRPG\세션)를 이 브라우저에 기억하고 그 폴더에 바로 저장한다.
+ * 크롬·엣지만 됨(showDirectoryPicker). 안 되거나 허락을 안 하면 예전처럼 다운로드 폴더로. 같은 이름 파일이 있으면 덮지 않고 " (2)"를 붙인다 */
+const SaveDir = {
+  ok: typeof window.showDirectoryPicker === 'function' && window.isSecureContext,
+  db() { return new Promise((res, rej) => { const q = indexedDB.open('trpgSave', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+  async tx(fn, mode) { const db = await this.db(); return new Promise((res, rej) => { const t = db.transaction('kv', mode || 'readonly'), r = fn(t.objectStore('kv')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); },
+  async get() { try { return (await this.tx(st => st.get('dir'))) || null; } catch (e) { return null; } },
+  set(h) { return this.tx(st => st.put(h, 'dir'), 'readwrite'); },
+  clear() { return this.tx(st => st.delete('dir'), 'readwrite'); },
+  async pick() { const h = await window.showDirectoryPicker({ id: 'trpg-session', mode: 'readwrite', startIn: 'desktop' }); await this.set(h); return h; },
+  // 버튼을 누른 바로 그때 불러야 한다 (허락 창은 사용자가 누른 직후에만 뜬다)
+  async ready() { if (!this.ok) return null; const h = await this.get(); if (!h) return null; try { let p = await h.queryPermission({ mode: 'readwrite' }); if (p === 'prompt') p = await h.requestPermission({ mode: 'readwrite' }); return p === 'granted' ? h : null; } catch (e) { return null; } }
+};
+async function saveTo(dir, blob, name) {
+  if (dir) try {
+    const dot = name.lastIndexOf('.'), base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+    let nm = name; for (let k = 2; k < 100; k++) { try { await dir.getFileHandle(nm); nm = base + ' (' + k + ')' + ext; } catch (e) { break; } }
+    const w = await (await dir.getFileHandle(nm, { create: true })).createWritable(); await w.write(blob); await w.close();
+    return dir.name + '\\' + nm;
+  } catch (e) {}
+  saveBlob(blob, name); return '';
+}
 // 문서 = [{t:'h1'|'h2'|'h3'|'p', text, align?:'center'}]
 function docToTxt(doc){
   return doc.map(b => b.t === 'h1' ? '■ ' + b.text + '\n' + '='.repeat(30) : b.t === 'h2' ? '\n■ ' + b.text : b.t === 'h3' ? '\n[' + b.text + ']' : b.text).join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
@@ -209,6 +231,7 @@ $('exportBtn').onclick = async () => {
     const list = ss.value === 'all' ? sessions.slice() : [ss.value];
     if (!list.length) { msg2.textContent = '세션이 없어요'; return; }
     [...row2.children].forEach(x => x.disabled = true);
+    const dir = await SaveDir.ready();                       // AI를 기다리기 전에 폴더 허락부터 (1~3분 뒤엔 허락 창을 못 띄움)
     const recs = [], skipped = [];
     try {
       for (let i = 0; i < list.length; i++) {
@@ -219,14 +242,21 @@ $('exportBtn').onclick = async () => {
       if (!recs.length) throw new Error('요약이 있는 세션이 없어요. "지금 요약"을 누른 뒤 다시 해 주세요');
       const { doc, title } = myRecDoc(recs);
       const fname = ((data.roomTitle || title) + ' 세션기록' + (ss.value === 'all' ? '' : ' ' + ss.value + '회차')).replace(/[\\/:*?"<>|]/g, '_');
-      if (fmt === 'txt') saveBlob(new Blob(['﻿' + doc.map(b => b.text).join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }), fname + '.txt');
-      else saveBlob(await docToHwpx(doc, title), fname + '.hwpx');
-      msg2.textContent = '✔ 받았어요 (' + fname + '.' + fmt + ')' + (skipped.length ? ' · 요약이 없어 뺀 세션: ' + skipped.join(', ') : '') + (recs.every(r => r.reused) ? ' · 저장된 기록을 다시 썼어요 (요금 없음)' : '') +
+      const where = fmt === 'txt' ? await saveTo(dir, new Blob(['﻿' + doc.map(b => b.text).join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }), fname + '.txt')
+        : await saveTo(dir, await docToHwpx(doc, title), fname + '.hwpx');
+      msg2.textContent = (where ? '✔ 📁 ' + where + '에 저장했어요' : '✔ 받았어요 (' + fname + '.' + fmt + ')') + (skipped.length ? ' · 요약이 없어 뺀 세션: ' + skipped.join(', ') : '') + (recs.every(r => r.reused) ? ' · 저장된 기록을 다시 썼어요 (요금 없음)' : '') +
         (recs.some(r => r.archive && r.archive.ok && !r.archive.already) ? ' · 📚 서고로도 보냈어요' : '') + (recs.some(r => r.archive && r.archive.skipped) ? ' · 📚 ' + recs.find(r => r.archive && r.archive.skipped).archive.why : '') + (recs.some(r => r.archive && !r.archive.ok) ? ' · 📚 서고로는 못 보냈어요 (마스터 도구에서 다시 보내기)' : '');
     } catch (e) { msg2.textContent = '만들지 못했어요: ' + (e.message || e); }
     [...row2.children].forEach(x => x.disabled = false);
   };
   [['hwpx', '한글 (.hwpx)'], ['txt', '텍스트 (.txt)']].forEach(([f, t]) => { const b = el('button', f === 'hwpx' ? 'pri' : '', t); b.id = 'myRec_' + f; b.onclick = () => go2(f); row2.append(b); });
+  if (SaveDir.ok) {                                          // 📁 저장 폴더 (이 브라우저에 기억)
+    const dr = el('div', 'row'); dr.style.cssText = 'flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px'; const dn = el('span', 'note'); dn.id = 'myRec_dir';
+    const show = h => { dn.textContent = h ? '📁 저장 폴더: ' + h.name + ' (여기에 바로 저장)' : '📁 저장 폴더: 없음 (다운로드 폴더로 받아요)'; };
+    const pk = el('button', '', '📁 저장 폴더 정하기'); pk.onclick = async () => { try { show(await SaveDir.pick()); msg2.textContent = '이제 세션 기록을 이 폴더에 바로 저장해요. 새로 켤 때 한 번 "허용"을 눌러 주세요'; } catch (e) { if (e && e.name !== 'AbortError') msg2.textContent = '폴더를 정하지 못했어요: ' + (e.message || e); } };
+    const cl = el('button', '', '해제'); cl.id = 'myRec_dirOff'; cl.onclick = async () => { await SaveDir.clear(); show(null); };
+    dr.append(dn, pk, cl); mr.append(dr); SaveDir.get().then(show);
+  }
   const x = el('button', '', '닫기'); x.onclick = closeModal; x.style.marginTop = '12px'; m.append(x);
   $('modal').classList.remove('hide');
 };

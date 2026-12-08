@@ -17,12 +17,38 @@
  * 운영 방과 연습 방 목록이 겹치면 아무것도 하지 않고 멈춘다. drill은 운영 방에는 절대 돌지 않는다. 시트 기록은 어떤 모드도 건드리지 않는다. */
 const crypto = require('crypto'), cp = require('child_process'), fs = require('fs'), path = require('path'), os = require('os');
 const { pin, libState } = require('./pin-room.js');
+// 한 줄에 "스크립트ID:배포ID" 또는 스크립트ID만 (배포ID는 resolveBare가 그 프로젝트의 배포 목록에서 찾는다, .45부터)
 function parseRooms(s) {
   return String(s || '').split(/[\n,;]+/).map(x => x.trim()).filter(Boolean).map(x => {
-    const m = /^([-\w]{20,}):([-\w]{20,})$/.exec(x);
-    if (!m) throw new Error('방 목록 형식이 "스크립트ID:배포ID"가 아니에요: ' + x.slice(0, 12) + '…');
-    return { sid: m[1], did: m[2] };
+    const m = /^([-\w]{20,})(?::([-\w]{20,}))?$/.exec(x);
+    if (!m) throw new Error('방 목록 형식이 "스크립트ID:배포ID"나 "스크립트ID"가 아니에요: ' + x.slice(0, 12) + '…');
+    return m[2] ? { sid: m[1], did: m[2] } : { sid: m[1], did: '', bare: true };
   });
+}
+/* 스크립트 ID만 적힌 방의 웹 앱 배포ID를 찾는다. 그 프로젝트의 버전 배포(@HEAD 아님) 가운데
+ * 하나뿐이면 그것, 여럿이면 로비 목록(hubDids)에 있는 것 하나. 못 고르면 오류 (아무 방도 바꾸기 전에 멈춤) */
+async function resolveBare(rooms, hubDids, io) {
+  const hub = new Set(hubDids || []);
+  for (const r of rooms) {
+    if (r.did) continue;
+    let deps = []; try { deps = await io.deployments(r); } catch (e) { deps = []; }
+    let c = deps.filter(d => /^\d+$/.test(String(d.ver))); const many = c.length > 1;
+    if (many) c = c.filter(d => hub.has(d.id));
+    if (c.length !== 1) throw new Error('스크립트 ID ' + r.sid.slice(0, 8) + '…의 웹 앱 배포를 ' + (many ? '하나로 고르지' : '찾지') + ' 못했어요. 그 방은 "스크립트ID:배포ID"로 적어 주세요');
+    r.did = c[0].id;
+  }
+  return rooms;
+}
+/* 키 네 줄(CLAUDE_KEY·DEEPGRAM_KEY·ROOM_PW·KEEPER_PW)의 지문. 값은 어디에도 찍지 않고 비교만 한다 */
+function keyPrint(src) {
+  const lines = ['CLAUDE_KEY', 'DEEPGRAM_KEY', 'ROOM_PW', 'KEEPER_PW'].map(k => (new RegExp('^const ' + k + '\\s*=.*$', 'm').exec(String(src || '')) || [''])[0].trim());
+  if (lines.some(l => !l)) return '';
+  return crypto.createHash('sha256').update(lines.join('\n')).digest('hex');
+}
+/* 운영 방이 쓰는 엔진 버전 = 이 워크플로가 만든 "운영 …" 버전 가운데 가장 큰 번호 */
+function latestProd(versions) {
+  const n = Object.keys(versions || {}).filter(k => /^운영 /.test(versions[k])).map(Number).sort((a, b) => b - a)[0];
+  return n ? { num: String(n), ver: verOfDesc(versions[n]) } : null;
 }
 function parseVersions(out) {
   const map = {};
@@ -241,7 +267,7 @@ function pickPrev(versions, cur) {
   const ks = Object.keys(versions).filter(k => { const v = verOfDesc(versions[k]); return v && v !== cur; }).map(Number).sort((a, b) => b - a);
   return ks.length ? { num: String(ks[0]), ver: verOfDesc(versions[ks[0]]) } : null;
 }
-module.exports = { discoverRooms, parseRooms, parseVersions, parseDeployments, verOfDesc, checkSeparate, switchAll, diffLines, snapshot, pinRoom, restoreRoom, verifyRoom, stateLine, parseState, checkProd, pickPrev, roomTag, restoreAll, checkHosted, answersVer };
+module.exports = { discoverRooms, resolveBare, keyPrint, latestProd, parseRooms, parseVersions, parseDeployments, verOfDesc, checkSeparate, switchAll, diffLines, snapshot, pinRoom, restoreRoom, verifyRoom, stateLine, parseState, checkProd, pickPrev, roomTag, restoreAll, checkHosted, answersVer };
 
 if (require.main !== module) return;
 
@@ -293,13 +319,18 @@ const stateTxt = s => '방 ' + s.n + ': 자동 정리 라이브러리 ' + libTxt
 (async () => {
   const mode = process.argv[2], arg = process.argv[3];
   const prod = parseRooms([process.env.PROD_ROOMS, process.env.PROD_ROOMS_MORE].filter(Boolean).join('\n')), practice = parseRooms(process.env.PRACTICE_ROOMS);
+  let hub = null; try { hub = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'lobby.json'), 'utf8')).hub; } catch (e) { hub = null; }
+  let list = null;
+  const hubList = async () => { if (list) return list; list = []; if (hub) try { list = (await (await fetch(hub + '?action=hub&_=' + Date.now(), { redirect: 'follow' })).json()).rooms || []; } catch (e) { console.log('::warning::로비 방 목록을 읽지 못했어요'); } return list; };
+  if (prod.concat(practice).some(r => r.bare)) {
+    const dids = (await hubList()).map(h => (/\/macros\/s\/([-\w]{20,})\/exec/.exec(String(h.url || '')) || [])[1]).filter(Boolean);
+    await resolveBare(prod, dids, cl); await resolveBare(practice, dids, cl);
+  }
   checkSeparate(prod, practice);
   // 로비 목록에 있는 방 가운데 비밀값에 없는 방을 운영 방으로 더한다 (drill·연습 대상에는 넣지 않음)
-  if (mode !== 'drill' && process.env.TARGET !== 'practice' && !/^(no|0|false)$/i.test(process.env.AUTO_ROOMS || '')) {
-    let hub = null; try { hub = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'lobby.json'), 'utf8')).hub; } catch (e) { hub = null; }
+  if (mode !== 'drill' && (process.env.TARGET !== 'practice' || mode === 'keysync') && !/^(no|0|false)$/i.test(process.env.AUTO_ROOMS || '')) {
     if (hub) {
-      let list = []; try { list = (await (await fetch(hub + '?action=hub&_=' + Date.now(), { redirect: 'follow' })).json()).rooms || []; } catch (e) { console.log('::warning::로비 방 목록을 읽지 못해서 비밀값에 있는 방만 다뤄요'); }
-      const d = await discoverRooms(list, prod.concat(practice), process.env.ENGINE_SCRIPT_ID, { exec: r => cl.execFull(r), deployments: r => cl.deployments(r) });
+      const d = await discoverRooms(await hubList(), prod.concat(practice), process.env.ENGINE_SCRIPT_ID, { exec: r => cl.execFull(r), deployments: r => cl.deployments(r) });
       d.found.forEach(r => { prod.push(r); console.log('로비에서 찾은 운영 방: ' + r.name); });
       d.skip.forEach(m => console.log('::warning::로비 방을 운영 목록에 넣지 못함 · ' + m));
     }
@@ -321,9 +352,9 @@ const stateTxt = s => '방 ' + s.n + ': 자동 정리 라이브러리 ' + libTxt
     if (r.stop.length) throw new Error(r.stop.join(' / ') + ' · 엔진 코드를 바꾸지 않았어요. 운영 방이 HEAD면 mode=pin, target=prod를 먼저 돌려 주세요');
     console.log('확인 끝: 방 목록이 나뉘어 있고, 운영 방 ' + prod.length + '개는 웹 앱과 자동 정리 모두 버전에 고정돼 있어요'); return;
   }
-  const target = mode === 'drill' ? 'practice' : (process.env.TARGET || 'prod');
+  let target = mode === 'drill' ? 'practice' : (process.env.TARGET || 'prod');
   const rooms = target === 'practice' ? practice : prod;
-  if (!rooms.length) throw new Error((target === 'practice' ? 'PRACTICE_ROOMS' : 'PROD_ROOMS') + ' 비밀값에 방이 없어요');
+  if (!rooms.length && mode !== 'keysync') throw new Error((target === 'practice' ? 'PRACTICE_ROOMS' : 'PROD_ROOMS') + ' 비밀값에 방이 없어요');
   const sha = String(process.env.GITHUB_SHA || '').slice(0, 7), cur = process.env.CODE_VER;
   const save = states => {
     states.forEach(s => console.log('바꾸기 전 ' + stateTxt(s)));
@@ -341,6 +372,23 @@ const stateTxt = s => '방 ' + s.n + ': 자동 정리 라이브러리 ' + libTxt
     verifyBack: async (room, st, n, expect) => { await verifyRoom(room, st.exec, n, cl, st.exec ? {} : { not: expect }); }
   };
   const all = (ver, expect) => switchAll(rooms, ver, expect, io);
+  if (mode === 'keysync') {
+    // 엔진 HEAD의 키 네 줄이 운영 방이 쓰는 버전과 다르면(대장이 키를 새로 넣음) 연습 방 → 운영 방 순서로 지금 코드를 승격한다. 값은 찍지 않는다
+    const vs = engineVersions(), last = latestProd(vs);
+    if (!last) return console.log('운영 버전이 아직 없어서 키 비교를 건너뛰어요');
+    const head = engineCode(), now = keyPrint(head);
+    const dOld = proj(process.env.ENGINE_SCRIPT_ID); sh('clasp pull --versionNumber ' + Number(last.num), dOld);
+    const fOld = fs.readdirSync(dOld).find(x => /^Code\.(gs|js)$/.test(x)), was = keyPrint(fOld ? fs.readFileSync(path.join(dOld, fOld), 'utf8') : '');
+    if (!now || !was) throw new Error('엔진 코드에서 키 네 줄을 찾지 못했어요');
+    if (now === was) return console.log('키 그대로 (운영 버전 ' + last.num + '와 같음). 할 일 없음');
+    const live = (/CODE_VER = '([^']+)'/.exec(head) || [])[1];
+    if (live !== cur) throw new Error('엔진 HEAD 판(' + live + ')이 저장소 판(' + cur + ')과 달라서 자동 승격하지 않아요. promote를 손으로 돌려 주세요');
+    console.log('엔진의 키가 바뀌었어요 (운영 버전 ' + last.num + '와 다름) → 연습 방, 운영 방 순서로 승격');
+    const v = engineVersion('운영 ' + cur + ' 키 갱신'); console.log('엔진 라이브러리 버전 ' + v + ' = ' + cur);
+    if (practice.length) { target = 'practice'; await switchAll(practice, v, cur, io); }
+    target = 'prod'; await switchAll(prod, v, cur, io);
+    console.log('키 갱신 승격 끝: 연습 방 ' + practice.length + '개, 운영 방 ' + prod.length + '개가 버전 ' + v); return;
+  }
   if (mode === 'promote') {
     const v = engineVersion('운영 ' + cur + ' ' + sha); console.log('엔진 라이브러리 버전 ' + v + ' = ' + cur);
     await all(v, cur);
@@ -383,5 +431,5 @@ const stateTxt = s => '방 ' + s.n + ': 자동 정리 라이브러리 ' + libTxt
     await all(v, cur); const l2 = await allLines(room, pw); same(l1, l2, '다시 승격한 뒤');
     console.log('연습: 시작 ' + l0.length + '줄 → 승격 후 말 1 → 되돌린 뒤 ' + l1.length + '줄 → 말 1 → 다시 승격 ' + l2.length + '줄. 앞선 발언 ' + l1.length + '개의 번호·발언ID·이름·시각·회차·원문 모두 그대로');
     console.log('되돌리기 연습 합격: 버전 ' + v + '(' + cur + ') ↔ ' + prev.num + '(' + prev.ver + ') 서로 다른 판을 오가며 대화 유지');
-  } else throw new Error('모드는 check / pin / promote / rollback / restore / drill');
+  } else throw new Error('모드는 check / pin / promote / rollback / restore / drill / keysync');
 })().catch(e => { console.error('::error::' + e.message); process.exit(1); });

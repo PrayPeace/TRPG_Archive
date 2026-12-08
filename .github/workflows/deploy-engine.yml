@@ -7,6 +7,7 @@
 #  ● 되돌리기 연습 (mode=drill): 연습 방(PRACTICE_ROOMS)에서만. 승격→말→되돌리기→말→다시 승격, 매번 판과 대화 줄 수 확인
 #      운영 방과 연습 방 목록이 겹치면 멈춘다 (tools/release.js)
 #  ● 처음 고정 (mode=pin): 엔진 코드는 그대로 두고 대상 방을 지금 엔진 코드의 버전에 고정. 운영 방이 아직 HEAD일 때 맨 먼저 한 번
+#  ● 키 자동 승격 (한 시간마다, mode=keysync): 엔진 Code.gs의 키 네 줄이 운영 버전과 다르면(키를 새로 넣으면) 연습 방 → 운영 방(로비에서 찾은 방 포함) 승격. 값은 찍지 않고 지문만 비교
 #  ● 엔진 코드를 바꾸기 전에 언제나 확인: 방 목록이 겹치지 않는지, 운영 방 목록이 비거나 틀리지 않았는지,
 #      운영 방의 웹 앱(배포된 방 버전)과 자동 정리(HEAD 매니페스트)가 모두 버전에 고정돼 있는지 (아니면 엔진을 건드리지 않고 멈춤)
 #  ● 방을 바꾸는 모든 모드는 먼저 대상 방 전체의 바꾸기 전 상태를 기록에 "되돌림표" 한 줄로 남긴다 (실행 요약과 release-state 파일에도).
@@ -21,7 +22,7 @@
 #   PRACTICE_ROOMS        연습 방 "스크립트ID:웹앱배포ID" (예: 테스트용 채널). 운영 방과 겹치면 안 됨
 #   PRACTICE_PW           연습 방 비밀번호 (drill이 말을 넣고 줄 수를 셈)
 #   PROD_ROOMS            운영 방 "스크립트ID:웹앱배포ID"를 줄마다 (예: 질긴 결속, 로비). 비어 있으면 엔진을 바꾸지 않고 멈춘다
-#   PROD_ROOMS_MORE       선택. 나중에 만든 운영 방(예: 펄프 유령의 집). 형식은 PROD_ROOMS와 같고 둘을 합쳐서 씀 (비밀값은 다시 볼 수 없어서 PROD_ROOMS를 고치지 않고 따로 더함)
+#   PROD_ROOMS_MORE       선택. 나중에 만든 운영 방(예: 펄프 유령의 집). 줄마다 "스크립트ID:배포ID" 또는 스크립트ID만(.45부터, 배포ID는 배포 목록에서 찾음)이고 둘을 합쳐서 씀 (비밀값은 다시 볼 수 없어서 PROD_ROOMS를 고치지 않고 따로 더함)
 #   ENGINE_DEPLOY_ID      선택. 엔진 웹 앱의 배포ID. 없으면 엔진 프로젝트의 배포를 하나씩 불러 보고 웹 앱을 찾는다
 # 저장소 변수 (Variables)
 #   AUTO_ROOMS            선택. no면 로비 목록에서 운영 방을 스스로 찾지 않음. 기본은 찾음(.44부터 방이 스크립트 ID를 답함, 배포 목록과 맞을 때만 운영 방으로 더함)
@@ -31,12 +32,14 @@ on:
   push:
     branches: [main]
     paths: [Code.gs, 'engine/**', tests/**]
+  schedule:
+    - cron: '17 * * * *'               # 한 시간마다: 엔진의 키가 바뀌었으면(keysync) 연습 방 → 운영 방 자동 승격. 그대로면 아무것도 안 함
   workflow_dispatch:
     inputs:
       mode:
-        description: 'pin = 처음 고정(엔진 그대로) / test = 시험 반영 / promote = 운영 전환 / rollback = 되돌리기 / drill = 되돌리기 연습(연습 방만) / restore = 끊긴 실행을 되돌림표대로 되돌리기'
+        description: 'pin = 처음 고정(엔진 그대로) / test = 시험 반영 / promote = 운영 전환 / rollback = 되돌리기 / drill = 되돌리기 연습(연습 방만) / restore = 끊긴 실행을 되돌림표대로 되돌리기 / keysync = 엔진 키가 바뀌었으면 모든 방 승격'
         type: choice
-        options: [test, pin, promote, rollback, drill, restore]
+        options: [test, pin, promote, rollback, drill, restore, keysync]
         default: test
       target:
         description: 'pin·promote·rollback·restore 대상 (drill은 언제나 practice)'
@@ -53,7 +56,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      MODE: ${{ github.event_name == 'push' && 'test' || inputs.mode }}
+      MODE: ${{ github.event_name == 'push' && 'test' || github.event_name == 'schedule' && 'keysync' || inputs.mode }}
       TARGET: ${{ inputs.mode == 'drill' && 'practice' || inputs.target || 'practice' }}
       ROLLBACK_TO: ${{ inputs.version }}
     steps:
@@ -85,7 +88,7 @@ jobs:
           npm i -g @google/clasp@2.4.2
           printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
       - name: 엔진을 바꾸기 전 확인 (방 목록 분리, 운영 방이 HEAD가 아닌지)
-        if: env.SKIP != '1' && env.MODE != 'rollback' && env.MODE != 'pin' && env.MODE != 'restore'
+        if: env.SKIP != '1' && env.MODE != 'rollback' && env.MODE != 'pin' && env.MODE != 'restore' && env.MODE != 'keysync'
         env:
           ENGINE_SCRIPT_ID: ${{ secrets.ENGINE_SCRIPT_ID }}
           PROD_ROOMS: ${{ secrets.PROD_ROOMS }}
@@ -96,7 +99,7 @@ jobs:
           ALLOW_HOSTED_ROOMS: ${{ vars.ALLOW_HOSTED_ROOMS }}
         run: node tools/release.js check
       - name: 엔진 HEAD를 저장소 판으로 (시험 방에 바로 적용)
-        if: env.SKIP != '1' && env.MODE != 'rollback' && env.MODE != 'pin' && env.MODE != 'restore'
+        if: env.SKIP != '1' && env.MODE != 'rollback' && env.MODE != 'pin' && env.MODE != 'restore' && env.MODE != 'keysync'
         env:
           ENGINE_SCRIPT_ID: ${{ secrets.ENGINE_SCRIPT_ID }}
         run: |
