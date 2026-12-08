@@ -280,12 +280,14 @@ function refreshCharacters(force) {
   const old = {};
   cs.getDataRange().getValues().slice(1).forEach(r => { const d = r.map(x => (typeof x === 'string' ? dec(x) : x)); old[String(d[0])] = d; });
 
-  const rows = [], blocked = fixed.slice();
+  const rows = [], blocked = fixed.slice(), tm = { read: 0, img: 0, ai: 0, aiN: 0 }, T = () => Date.now();   // 어디서 시간이 드는지 (화면에 같이 보여 줌)
   let changed = fixed.length > 0;
   map.forEach(m => {
     if (tabIssue(c, m.tab)) { blocked.push(m.tab); changed = true; return; }      // (위에서 끊었으니 여기 올 일은 없다. 그래도 읽지 않는다)
     const sh = src.getSheetByName(m.tab); if (!sh) return;
-    const rd = readTabText(sh), text = rd.text, nr = rd.nr, nc = rd.nc;
+    let t0 = T();
+    const rd = readTabText(sh), text = rd.text;
+    tm.read += T() - t0; t0 = T();
     const hash = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text + '|' + m.player));
     const prev = old[m.tab] || [];
 
@@ -298,9 +300,11 @@ function refreshCharacters(force) {
       }
       if (!found && pSrc) { pUrl = ''; pSrc = ''; changed = true; }
     }
+    tm.img += T() - t0; t0 = T();
 
     if (!force && prev[3] === hash) { rows.push([m.tab, m.player, String(prev[2] || ''), hash, String(prev[4] || ''), pUrl, pSrc]); return; }
     const card = cardFor(text, m.player, false).card;
+    tm.ai += T() - t0; tm.aiN++;
     rows.push([m.tab, m.player, JSON.stringify(card), hash, now(), pUrl, pSrc]);
     changed = true;
   });
@@ -311,7 +315,8 @@ function refreshCharacters(force) {
     if (changed || force) bump('charVer');
     try { snapChars(); } catch (e) {}
   });
-  return { ok: true, blocked, message: rows.length + '명의 캐릭터를 읽었어요' + (blocked.length ? ' · 앱 내부 탭이거나 마스터 전용 내용이 섞여서 연결을 끊은 것: ' + blocked.join(', ') : '') };
+  const sec = ms => Math.round(ms / 100) / 10 + '초';
+  return { ok: true, blocked, timing: tm, message: rows.length + '명의 캐릭터를 읽었어요 (' + (tm.aiN ? 'AI 정리 ' + tm.aiN + '명 ' + sec(tm.ai) : '시트가 그대로라 AI 정리 없음') + ' · 시트 ' + sec(tm.read) + ' · 그림 ' + sec(tm.img) + ')' + (blocked.length ? ' · 앱 내부 탭이거나 마스터 전용 내용이 섞여서 연결을 끊은 것: ' + blocked.join(', ') : '') };
 }
 /* 캐릭터 수치(체력·이성·마력·행운)가 바뀌었거나 세션이 바뀌었으면 '캐릭터기록' 시트에 한 줄 남긴다.
  * 세션별로 처음과 마지막 기록을 비교해서 "이성을 가장 많이 잃은 탐사자" 같은 값을 낸다. (잠금 안에서 부를 것) */
