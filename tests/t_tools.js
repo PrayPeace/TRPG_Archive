@@ -195,5 +195,20 @@ function fakeClasp(LIBV, headVer) {
     ok('check: 로비에서 찾은 방이 HEAD면 멈추지 않고 알림 (승격 때 고정)', !c.stop.length && /로비에서 찾은 방/.test(c.warn.join()));
     ok('check: 비밀값에 있는 방이 HEAD면 여전히 멈춤', R.checkProd([HS({ auto: false })], ENG).stop.length >= 1);
   }
+  // 스크립트 ID만 적은 방·키 지문·운영 버전 (.45)
+  {
+    const S1 = 'p'.repeat(30), S2 = 'q'.repeat(30), D1 = 'H'.repeat(30), D2 = 'I'.repeat(30), D3 = 'J'.repeat(30);
+    const rs = R.parseRooms(A + ':' + B + '\n' + S1 + '\n' + S2);
+    ok('방 목록: 스크립트 ID만 적은 줄도 받음', rs.length === 3 && rs[1].sid === S1 && rs[1].did === '' && rs[1].bare);
+    const io = { deployments: r => r.sid === S1 ? [{ id: 'K'.repeat(30), ver: 'HEAD' }, { id: D1, ver: '4' }] : [{ id: D2, ver: '2' }, { id: D3, ver: '5' }] };
+    await R.resolveBare(rs, [D3], io);
+    ok('배포ID 찾기: 버전 배포 하나면 그것, 여럿이면 로비에 있는 것', rs[0].did === B && rs[1].did === D1 && rs[2].did === D3, JSON.stringify(rs));
+    let e1 = ''; try { await R.resolveBare(R.parseRooms(S2), [], io); } catch (e) { e1 = e.message; }
+    ok('배포ID 찾기: 하나로 못 고르면 멈춤', /하나로 고르지/.test(e1));
+    const code = k => "const CLAUDE_KEY = '" + k + "';\nconst DEEPGRAM_KEY = 'd';\nconst ROOM_PW = 'r';\nconst KEEPER_PW = 'k';\nconst CODE_VER = 'x';";
+    ok('키 지문: 같은 키면 같고, 키가 바뀌면 다름', R.keyPrint(code('a')) === R.keyPrint(code('a') + '\n// 딴 코드') && R.keyPrint(code('a')) !== R.keyPrint(code('b')));
+    ok('키 지문: 값이 지문에 그대로 드러나지 않음', !R.keyPrint(code('sk-secret')).includes('secret') && R.keyPrint('없음') === '');
+    ok('운영 버전: "운영 …" 가운데 가장 큰 번호', R.latestProd({ 38: '운영 2026-12-02.43 abc', 40: '운영 2026-12-02.43 def', 41: '시험', 9: '운영 2026-11-21.25 pin' }).num === '40' && R.latestProd({ 3: '시험' }) === null);
+  }
   done();
 })();
