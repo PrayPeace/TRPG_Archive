@@ -77,4 +77,16 @@ run(exec(st, A), 'tick()');
 const v = JSON.parse(run(exec(st, A), "JSON.stringify(doGet({parameter:{action:'ver'}}))"));
 ok('?action=ver: 엔진 판과 자동 정리가 돈 판', v.ok && /^\d{4}-\d\d-\d\d\.\d+$/.test(v.ver) && v.tick && v.tick.ver === v.ver && v.tick.at > 0, JSON.stringify(v));
 ok('?action=ver: 방의 스크립트 ID도 답함 (배포 도구가 로비에서 방을 찾을 때)', typeof v.sid === 'string' && v.sid.length > 0, JSON.stringify(v));
+// (6) 🏁 완결: 자동 정리가 시트에 아무것도 쓰지 않고, 이름에 (완), ?action=ver에 done, 다시 열면 돌아옴
+const kd = JSON.parse(run(exec(st, A), "JSON.stringify(kDone(true))"));
+ok('완결: 날짜를 돌려줌', kd.ok && /^\d{4}-\d\d-\d\d$/.test(kd.done), JSON.stringify(kd));
+ok('완결: 시트 이름 끝에 (완), 방 이름(roomTitle)에서는 뗌', run(exec(st, A), 'SS().getName()').endsWith(' (완)') && !/\(완\)/.test(run(exec(st, A), 'roomTitle()')), run(exec(st, A), 'SS().getName()'));
+say(Array.from({ length: 30 }, (_, i) => '완결 뒤에 들어온 말 ' + i), '4');
+const snap = JSON.stringify(st.books), aiN = st.aiCalls, trN = st.triggers.length;
+run(exec(st, A), 'tick()'); run(exec(st, A), 'tickMore()');
+ok('완결한 방: 자동 정리가 시트를 바꾸지 않고 AI도 안 부름', JSON.stringify(st.books) === snap && st.aiCalls === aiN && st.triggers.length <= trN);
+const v2 = JSON.parse(run(exec(st, A), "JSON.stringify(doGet({parameter:{action:'ver'}}))"));
+ok('?action=ver: 완결한 날짜(done)', v2.done === kd.done, JSON.stringify(v2));
+const ko = JSON.parse(run(exec(st, A), "JSON.stringify(kDone(false))"));
+ok('다시 열기: (완)이 빠지고 done 없음', ko.ok && !ko.done && !/\(완\)/.test(run(exec(st, A), 'SS().getName()')) && !JSON.parse(run(exec(st, A), "JSON.stringify(doGet({parameter:{action:'ver'}}))")).done);
 done();

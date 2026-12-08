@@ -63,6 +63,8 @@ function doGet(e) {
       try { if (!p.room && engineUrl() && ScriptApp.getService().getUrl() === engineUrl()) o.hosted = hostedIds().length; } catch (err) {}
       // sid = 이 웹 앱의 스크립트 ID. 배포 도구가 로비 목록의 방을 스스로 찾을 때 씀 (비밀번호 아님). 배포 도구는 이 값을 그 프로젝트의 배포 목록과 맞춰 본 뒤에만 믿는다
       try { if (!p.room) o.sid = ScriptApp.getScriptId(); } catch (err) {}
+      // done = 완결한 날짜 (로비가 "지난 기록"으로 내리고 이름에 (완)을 붙일 때 씀)
+      try { const d = roomDone(); if (d) o.done = d; } catch (err) {}
       return out(o);
     }
     // 주소에 붙는 요청(GET)은 방 비밀번호만 본다. 마스터 토큰은 주소·기록에 남지 않게 POST로만 받는다.

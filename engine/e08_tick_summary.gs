@@ -5,6 +5,7 @@
 // maxMs: 이번에 쓸 수 있는 시간 (엔진 방식 tickAll이 남은 실행 시간을 나눠 준다). 없으면 평소대로
 function tick(maxMs) {
   const t0 = Date.now();
+  if (roomDone()) return tickMark(t0, '완결 (자동 정리 쉼)');     // 완결한 방: 시트를 읽기만 하고 아무것도 쓰지 않는다 (드라이브 최근 항목에 올라오지 않게)
   try {
     const q = quietSkip();
     tickMark(t0, q === 'idle' ? '쉬는 방' : q ? '요약 건너뜀' : '요약');
@@ -13,6 +14,19 @@ function tick(maxMs) {
   } catch (e) { Logger.log(e); serverErr('자동 요약', e); }
   try { if ((!maxMs || Date.now() - t0 < maxMs) && Date.now() - Number(getConf('lastCharCheck') || 0) > 30 * 60 * 1000) refreshCharacters(false); } catch (e) { Logger.log(e); serverErr('캐릭터시트 읽기', e); }
   tickMark(t0);
+}
+/* 🏁 완결: 세션이 다 끝난 방. 자동 정리를 쉬고(시트에 쓰지 않음), 방 이름 끝에 (완)을 붙이고, 로비는 "지난 기록"으로 내린다.
+ * 기록은 그대로 두고 언제든 다시 열 수 있다. 값 = 완결한 날짜 (비면 진행 중) */
+function roomDone() { try { return String(getConf('roomDone') || ''); } catch (e) { return ''; } }
+function kDone(on) {
+  if (on === undefined || on === null) return { ok: true, done: roomDone() };
+  const day = on ? now().slice(0, 10) : '';
+  setConf('roomDone', day);
+  try {                                                         // 시트(파일) 이름 끝의 (완)
+    const ss = SS(), nm = String(ss.getName() || ''), bare = nm.replace(DONE_MARK_RE, '');
+    const want = on ? bare + ' (완)' : bare; if (want !== nm) ss.rename(want);
+  } catch (e) { Logger.log('완결 이름 바꾸기: ' + e); }
+  return { ok: true, done: day };
 }
 // 마지막 자동 실행 시각·걸린 시간·결과 (진단에서 보여 준다)
 function tickMark(t0, what) {
@@ -74,6 +88,7 @@ function scheduleMore() {
 }
 function tickMore() {
   ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'tickMore') ScriptApp.deleteTrigger(t); });
+  if (roomDone()) return;
   try { const r = processNow(false); if (r && r.ok && r.more && r.progress) scheduleMore(); } catch (e) { Logger.log(e); }
 }
 

@@ -114,6 +114,7 @@ function keeperTool(b) {
     case 'kRadarOff':      return kRadarOff(b.key, b.st);
     case 'kArchiveSet':    return kArchiveSet(b.code, b.me);
     case 'kArchiveSend':   return kArchiveSend(b.session, !!b.auto);
+    case 'kDone':          return kDone(b.on === undefined ? undefined : !!b.on);
     // 시나리오 자료
     case 'kSrcAdd':        return kbGuard(b.gen, () => kSrcAdd(b));
     case 'kSrcDel':        return kSrcDel(b.source);
