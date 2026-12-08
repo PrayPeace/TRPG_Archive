@@ -377,28 +377,47 @@ function evCheck(ids, session, rows) {
   });
   return r;
 }
+/* 시상식을 골고루 (.48): 상을 받을 플레이어 = 연결된 캐릭터의 플레이어 (마스터 빼고) */
+function awardPlayers() {
+  const keeper = String(getConf('keeperName') || '').trim();
+  try { return Array.from(new Set(sheet(SH.CHAR).getDataRange().getValues().slice(1).map(r => decS(r[1]).trim()).filter(x => x && x !== keeper))); } catch (e) { return []; }
+}
+/* 후보를 플레이어별로 한 바퀴씩 돌아가며 늘어놓는다 (한 사람이 앞자리를 다 차지하지 않게). 한 사람당 최대 per개, 전체 max개 */
+function awardsBalance(list, players, per, max) {
+  const key = h => { const p = String(h.player || '').trim(); const hit = (players || []).find(x => x === p || (p && (p.indexOf(x) >= 0 || x.indexOf(p) >= 0))); return hit || p || '?'; };
+  const groups = new Map(); (players || []).forEach(p => groups.set(p, []));
+  list.forEach(h => { const k = key(h); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(h); });
+  const out = [];
+  for (let round = 0; round < per && out.length < max; round++)
+    groups.forEach(g => { if (g[round] && out.length < max) out.push(g[round]); });
+  const missing = (players || []).filter(p => !(groups.get(p) || []).length);
+  return { list: out, missing };
+}
 function kAwards(session) {
   const rv = getConf('resetVer') || '0';
   session = sessOf(session);
+  const players = awardPlayers();
   const res = publicAi(() => {
     const sums = sessionSummaries(session, 40000);
     if (!sums.count) return null;
     return parseJson(claude(
       '너는 TRPG 세션이 끝난 뒤 여는 "시상식"의 후보를 뽑는 조수다. 세션 요약을 읽고 플레이어의 활약 장면을 찾아라. ' +
       '규칙: ① 요약에 실제로 있는 일만 쓰고, text 끝에 근거 발언 번호 (#번호)를 반드시 붙여라. 근거가 없으면 후보에서 빼라. ' +
-      '② 말을 많이 한 사람이 유리하지 않게, 결정적인 한마디나 행동을 찾아라. 플레이어마다 한 장면 이상 찾으려고 노력하되 없으면 지어내지 마라. ' +
+      '② 말을 많이 한 사람이 유리하지 않게, 결정적인 한마디나 행동을 찾아라. 상은 플레이어들이 골고루 받아야 한다: ' +
+      '"상을 받을 플레이어" 모두에게 한 개 이상씩, 한 사람에게 두 개 넘게 주지 마라. 조용했던 플레이어도 요약에서 그 사람의 장면을 꼭 찾아 봐라 (작은 기여도 좋다). 없으면 지어내지 마라. ' +
       '③ title과 text는 플레이어 모두에게 공개된다. 요약에 없는 일을 짐작해서 쓰지 마라. ' +
       '④ 놀리거나 깎아내리는 상은 만들지 마라. JSON 하나만 출력하라.',
       '## 플레이어 = 캐릭터\n' + (charsText() || '(연결된 캐릭터 없음: 요약에 나온 이름을 그대로 써라)') + '\n\n' +
+      (players.length ? '## 상을 받을 플레이어 (모두 한 개 이상, 한 사람 최대 두 개)\n' + players.join(', ') + '\n\n' : '') +
       '## 세션 ' + session + ' 요약\n' + sums.text + '\n\n' +
       '## 출력 형식\n{"highlights":[{"category":"핵심 단서 발견|결정적 추리|위기를 넘긴 행동|정보를 끌어낸 대화|명장면","player":"플레이어 이름","character":"캐릭터 이름",' +
-      '"title":"상 이름 (재치 있게, 14자 이내)","text":"무슨 일이 있었는지 한두 문장 (#번호)"}]} (최대 8개)', 2500));
+      '"title":"상 이름 (재치 있게, 14자 이내)","text":"무슨 일이 있었는지 한두 문장 (#번호)"}]} (최대 10개, player는 위 이름 그대로)', 2500));
   });
   if (!res) return { ok: false, error: '세션 ' + session + '의 요약이 아직 없어요' };
   // 근거 번호 검증: "#숫자가 있다"가 아니라, 그 번호의 발언이 지금 회의록에 실제로 있고 이 세션에 속해야 인정한다.
   // 없는 번호나 다른 회차 번호가 하나라도 섞인 후보, 근거가 하나도 없는 후보는 뺀다. 뺀 이유는 dropped로 알려 준다. 통과한 번호는 ev에 저장한다.
   const lineRows = allLineRows(), highlights = [], dropped = [];
-  (Array.isArray(res.highlights) ? res.highlights : []).slice(0, 8).forEach(h => {
+  (Array.isArray(res.highlights) ? res.highlights : []).slice(0, 12).forEach(h => {
     const o = { id: 'a' + Utilities.getUuid().replace(/-/g, '').slice(0, 8),
       category: txt(h && h.category, 30), player: txt(h && h.player, 40), character: txt(h && h.character, 40), title: txt(h && h.title, 40), text: txt(h && h.text, 400) };
     if (!o.text) return;
@@ -411,9 +430,10 @@ function kAwards(session) {
     o.ev = chk.ok;
     highlights.push(o);
   });
-  const draftId = klogAdd('awards', session, '시상식 후보', { mode: 'public' }, { highlights, dropped }, { rv });
+  const bal = awardsBalance(highlights, players, 2, 10);          // 플레이어마다 한 바퀴씩 돌아가며, 한 사람 최대 2개
+  const draftId = klogAdd('awards', session, '시상식 후보', { mode: 'public' }, { highlights: bal.list, dropped, missing: bal.missing }, { rv });
   if (!draftId) return staleOut('회의록');
-  return { ok: true, draftId, highlights, dropped, session, rv };
+  return { ok: true, draftId, highlights: bal.list, dropped, missing: bal.missing, session, rv };
 }
 function kAwardsCompare(draftId) {
   const rv = getConf('resetVer') || '0', gen = getConf('kbGen') || '0';

@@ -239,7 +239,7 @@ $('imgGo').onclick = async () => {
 const K = { d: null, view: '', sess: '', digesting: false, stop: false, digestErr: '', epoch: 0, rv: null, gen: null,
   stats: {}, statsRv: {}, aw: {}, awMeta: {}, npcF: null, rollF: null, kbF: null, npcR: null, rollR: null, recapF: {}, ccf: null,
   boardFull: false, fbFull: false, upNote: '', uploading: false };
-const APP_VER = '2026-12-09.47';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
+const APP_VER = '2026-12-09.48';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
 const KVIEWS = [['now', '지금 장면'], ['board', '현황판'], ['npc', 'NPC 반응'], ['roll', '판정 보조'], ['kb', '시나리오 자료'], ['recap', '시작 카드'], ['awards', '시상식'], ['feedback', '피드백']];
 const LEVELS = ['대성공', '극단적 성공', '어려운 성공', '성공', '실패', '대실패'];
 const LEVEL_FIELD = { '대성공': 'extreme', '극단적 성공': 'extreme', '어려운 성공': 'hard', '성공': 'success', '실패': 'fail', '대실패': 'fumble' };
@@ -1443,6 +1443,14 @@ function kvAwards(box){
   const arow = el('div', 'row'); const ab = el('button', '', aiLog ? 'AI 활약 장면 후보 다시 받기 (AI 호출 1번)' : 'AI 활약 장면 후보 받기 (AI 호출 1번)'); ab.id = 'kAwGet'; const am = el('span', 'note');
   arow.append(ab, am);
   ab.onclick = async () => { const r = await kDo(ab, 'AI가 요약을 읽는 중…', { action: 'kAwards', session: sess }, am); if (r.ok) { K.aw[sess] = null; await kLoad(); } };
+  if (aiLog && list.some(x => x.id)) {                         // 🎯 골고루: AI 후보에서 플레이어마다 하나씩 체크 (같은 사람 둘째 상은 끔)
+    const frow = el('div', 'row'); frow.style.marginTop = '6px';
+    const fb = el('button', '', '🎯 플레이어마다 하나씩 체크'); fb.id = 'kAwFair';
+    fb.onclick = () => { const seen = new Set(); list.forEach(x => { if (!x.id) return; const w = String(x.winner || '').replace(/\s*\(.*\)\s*$/, ''); x.on = !seen.has(w); seen.add(w); }); kRender(); };
+    frow.append(fb);
+    if ((aiLog.missing || []).length) frow.append(el('span', 'note', '이번 후보에 장면을 못 찾은 플레이어: ' + aiLog.missing.join(', ') + ' (통계 상이나 직접 써서 채워 주세요)'));
+    box.append(frow);
+  }
   box.append(arow, el('div', 'ksent', 'AI에 보내는 자료: 이 세션의 요약과 캐릭터 이름뿐이에요. 시나리오 자료(진상·NPC 비밀·원문)와 판정 기록은 보내지 않아요. 후보 생성에는 공개 기록만 사용해요.'));
   if (aiLog) {
     const crow = el('div', 'row'); crow.style.marginTop = '8px';

@@ -551,6 +551,7 @@ function awardsView(l, notesBy) {
   return {
     id: l.id, at: l.at, session: l.session, legacy: !pub, legacyTruth: !pub && !!(l.input && l.input.useTruth),
     highlights: hs.map(h => { const o = pickF(h || {}, AWARD_PUBLIC); if (!pub && h && h.kNote) o.kNote = String(h.kNote); return o; }),
+    missing: (l.result && Array.isArray(l.result.missing)) ? l.result.missing.slice(0, 12).map(String) : [],
     dropped: (l.result && Array.isArray(l.result.dropped)) ? l.result.dropped.slice(0, 8).map(x => ({ title: String(x.title || ''), why: String(x.why || '') })) : [],
     notes: note ? note.notes : null, notesAt: note ? note.at : ''
   };
