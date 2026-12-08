@@ -188,12 +188,16 @@ function findPortraitSrc(sh) {
   const cands = [];
   let lr = 1, lc = 1;
   try { lr = Math.max(1, Math.min(sh.getLastRow(), SCAN_ROWS)); lc = Math.max(1, Math.min(sh.getLastColumn(), SCAN_COLS)); } catch (e) {}
+  // 칸 크기는 한 번씩만 묻는다 (열 너비·행 높이를 그림마다 다시 물으면 시트가 큰 탭에서 몇 분씩 걸림). 병합 범위도 한 번에 받는다
+  const cw = {}, rh = {}, colW = c => (cw[c] != null ? cw[c] : (cw[c] = sh.getColumnWidth(c))), rowH = r => (rh[r] != null ? rh[r] : (rh[r] = sh.getRowHeight(r)));
+  let merges = null;
   const cellArea = (r, c) => {
     try {
-      const cell = sh.getRange(r, c), m = cell.getMergedRanges ? cell.getMergedRanges() : [], g = m && m.length ? m[0] : cell;
+      if (!merges) { merges = []; try { merges = sh.getRange(1, 1, lr, lc).getMergedRanges().map(g => [g.getRow(), g.getColumn(), g.getNumRows(), g.getNumColumns()]); } catch (e) {} }
+      const g = merges.find(m => r >= m[0] && r < m[0] + m[2] && c >= m[1] && c < m[1] + m[3]) || [r, c, 1, 1];
       let w = 0, h = 0;
-      for (let i = 0; i < Math.min(g.getNumColumns(), 60); i++) w += sh.getColumnWidth(g.getColumn() + i);
-      for (let j = 0; j < Math.min(g.getNumRows(), 120); j++) h += sh.getRowHeight(g.getRow() + j);
+      for (let i = 0; i < Math.min(g[3], 60); i++) w += colW(g[1] + i);
+      for (let j = 0; j < Math.min(g[2], 120); j++) h += rowH(g[0] + j);
       return w * h || 1;
     } catch (e) { return 1; }
   };
