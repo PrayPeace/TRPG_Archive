@@ -239,7 +239,7 @@ $('imgGo').onclick = async () => {
 const K = { d: null, view: '', sess: '', digesting: false, stop: false, digestErr: '', epoch: 0, rv: null, gen: null,
   stats: {}, statsRv: {}, aw: {}, awMeta: {}, npcF: null, rollF: null, kbF: null, npcR: null, rollR: null, recapF: {}, ccf: null,
   boardFull: false, fbFull: false, upNote: '', uploading: false };
-const APP_VER = '2026-12-09.49';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
+const APP_VER = '2026-12-09.50';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
 const KVIEWS = [['now', '지금 장면'], ['board', '현황판'], ['npc', 'NPC 반응'], ['roll', '판정 보조'], ['kb', '시나리오 자료'], ['recap', '시작 카드'], ['awards', '시상식'], ['feedback', '피드백']];
 const LEVELS = ['대성공', '극단적 성공', '어려운 성공', '성공', '실패', '대실패'];
 const LEVEL_FIELD = { '대성공': 'extreme', '극단적 성공': 'extreme', '어려운 성공': 'hard', '성공': 'success', '실패': 'fail', '대실패': 'fumble' };
@@ -1377,7 +1377,39 @@ function statAwards(st){
   if ((w = top(rp, 'fumble'))) out.push({ title: '불운의 아이콘', winner: w.name, text: '대실패 ' + w.fumble + '번 (판정 ' + w.n + '번 중)' });
   const rated = rp.filter(p => p.n >= 3); if ((w = top(rated, 'rate'))) out.push({ title: '성공률 1위', winner: w.name, text: '판정 ' + w.n + '번 중 ' + w.ok + '번 성공 (' + w.rate + '%)' });
   if ((w = top(rp, 'n', 3))) out.push({ title: '주사위 노동자상', winner: w.name, text: '판정 ' + w.n + '번' });
-  return out;
+  return statFair(out, pls, rp);
+}
+/* 통계 상을 골고루 (.50): 한 사람은 통계 상 2개까지(앞 항목 먼저), 하나도 못 받은 플레이어에게는
+ * 그 사람이 상대적으로 가장 돋보인 기록(1등 대비 비율)으로 따로 상을 하나 만든다. 숫자는 그대로 써서 사실과 다르지 않게 */
+function statFair(out, pls, rp){
+  const who = x => String(x.winner || '').replace(/\s*\(.*\)\s*$/, '');
+  const cnt = {}, kept = [];
+  out.forEach(a => { const k = who(a); if ((cnt[k] || 0) >= 2) return; cnt[k] = (cnt[k] || 0) + 1; kept.push(a); });
+  const max = (arr, key) => Math.max(0, ...arr.map(p => Number(p[key]) || 0));
+  const kinds = [
+    ['chars', pls, 1, p => ({ title: '든든한 목소리상', text: '발언 비중 ' + p.share + '% (' + p.lines + '줄)' })],
+    ['replies', pls, 3, p => ({ title: '찰떡 호흡상', text: '마스터의 말을 ' + p.replies + '번 바로 받아쳤어요' })],
+    ['questions', pls, 3, p => ({ title: '호기심 탐사상', text: '질문 ' + p.questions + '번' })],
+    ['longest', pls, 80, p => ({ title: '한 방의 연설상', text: '쉬지 않고 ' + p.longest + '자를 말했어요 (#' + p.longestId + ')' })],
+    ['crit', rp, 1, p => ({ title: '행운상', text: '대성공 ' + p.crit + '번 (판정 ' + p.n + '번 중)' })],
+    ['n', rp, 3, p => ({ title: '열일하는 주사위상', text: '판정 ' + p.n + '번' })]
+  ];
+  // 가장 많이 받은 사람의 개수만큼 (최대 2) 다른 플레이어도 채운다. 같은 종류의 상은 한 사람에게 한 번만
+  const T2K = { '수다왕': 'chars', '티키타카상': 'replies', '질문왕': 'questions', '최장 연설상': 'longest', '행운의 여신상': 'crit', '주사위 노동자상': 'n' };
+  const taken = new Set(kept.map(a => T2K[a.title]).filter(Boolean));          // 이미 1등 상이 나간 종류는 되도록 피한다 (같은 상의 '작은 판'처럼 보이지 않게)
+  const used = {}, top = Math.min(2, Math.max(1, ...Object.values(cnt).concat([0])));
+  for (let round = 0; round < top; round++) pls.forEach(p => {
+    if ((cnt[p.name] || 0) >= top) return;
+    let best = null;
+    kinds.forEach(([key, arr, min, mk]) => {
+      if ((used[p.name] || []).includes(key)) return;
+      const me = arr.find(x => x.name === p.name); const v = me ? Number(me[key]) || 0 : 0, m = max(arr, key);
+      const r = v / m - (taken.has(key) ? 1 : 0);
+      if (v >= min && m > 0 && (!best || r > best.r)) best = { r, key, a: mk(me) };
+    });
+    if (best) { kept.push(Object.assign({ winner: withChar(p.name) }, best.a)); cnt[p.name] = (cnt[p.name] || 0) + 1; (used[p.name] = used[p.name] || []).push(best.key); }
+  });
+  return kept;
 }
 function kvAwards(box){
   const d = K.d, sess = K.sess, st = K.stats[sess];
@@ -1443,12 +1475,12 @@ function kvAwards(box){
   const arow = el('div', 'row'); const ab = el('button', '', aiLog ? 'AI 활약 장면 후보 다시 받기 (AI 호출 1번)' : 'AI 활약 장면 후보 받기 (AI 호출 1번)'); ab.id = 'kAwGet'; const am = el('span', 'note');
   arow.append(ab, am);
   ab.onclick = async () => { const r = await kDo(ab, 'AI가 요약을 읽는 중…', { action: 'kAwards', session: sess }, am); if (r.ok) { K.aw[sess] = null; await kLoad(); } };
-  if (aiLog && list.some(x => x.id)) {                         // 🎯 골고루: AI 후보에서 플레이어마다 하나씩 체크 (같은 사람 둘째 상은 끔)
+  if (list.length) {                                           // 🎯 골고루: 플레이어마다 하나씩 체크 (AI 후보 먼저, 없으면 통계 상. 같은 사람 둘째 상은 끔)
     const frow = el('div', 'row'); frow.style.marginTop = '6px';
     const fb = el('button', '', '🎯 플레이어마다 하나씩 체크'); fb.id = 'kAwFair';
-    fb.onclick = () => { const seen = new Set(); list.forEach(x => { if (!x.id) return; const w = String(x.winner || '').replace(/\s*\(.*\)\s*$/, ''); x.on = !seen.has(w); seen.add(w); }); kRender(); };
+    fb.onclick = () => { const seen = new Set(), nm = x => String(x.winner || '').replace(/\s*\(.*\)\s*$/, ''); list.forEach(x => { x.on = false; }); [list.filter(x => x.id), list.filter(x => !x.id)].forEach(g => g.forEach(x => { const w = nm(x); if (!seen.has(w)) { x.on = true; seen.add(w); } })); kRender(); };
     frow.append(fb);
-    if ((aiLog.missing || []).length) frow.append(el('span', 'note', '이번 후보에 장면을 못 찾은 플레이어: ' + aiLog.missing.join(', ') + ' (통계 상이나 직접 써서 채워 주세요)'));
+    if (aiLog && (aiLog.missing || []).length) frow.append(el('span', 'note', '이번 후보에 장면을 못 찾은 플레이어: ' + aiLog.missing.join(', ') + ' (통계 상이나 직접 써서 채워 주세요)'));
     box.append(frow);
   }
   box.append(arow, el('div', 'ksent', 'AI에 보내는 자료: 이 세션의 요약과 캐릭터 이름뿐이에요. 시나리오 자료(진상·NPC 비밀·원문)와 판정 기록은 보내지 않아요. 후보 생성에는 공개 기록만 사용해요.'));
