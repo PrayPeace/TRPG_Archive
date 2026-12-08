@@ -216,7 +216,9 @@ $('kCharSave').onclick = async () => {
   const r = await kpost({ action: 'chars', url: $('kCharUrl').value.trim(), map });
   $('kCharMsg').textContent = r.ok ? r.message : r.error; refreshData();
 };
-$('kCharRef').onclick = async () => { $('kCharMsg').textContent = '다시 읽는 중…'; const r = await kpost({ action: 'charsRefresh' }); $('kCharMsg').textContent = r.ok ? r.message : r.error; refreshData(); };
+// 다시 읽기: 바뀐 탭만 AI로 정리 (soft) · 카드 새로 만들기: 모든 탭을 AI로 다시 (탭마다 수십 초)
+$('kCharRef').onclick = async () => { $('kCharMsg').textContent = '다시 읽는 중… (바뀐 탭만 AI로 정리해요)'; const r = await kpost({ action: 'charsRefresh', soft: true }); $('kCharMsg').textContent = r.ok ? r.message : r.error; refreshData(); };
+$('kCharRedo').onclick = async () => { if (!confirm('연결된 모든 탭을 AI로 새로 정리할까요? 탭마다 수십 초씩 걸려요')) return; $('kCharMsg').textContent = '모든 캐릭터 카드를 새로 만드는 중… (탭마다 수십 초)'; const r = await kpost({ action: 'charsRefresh' }); $('kCharMsg').textContent = r.ok ? r.message : r.error; refreshData(); };
 twoStep($('kCharOff'), async () => {
   $('kCharMsg').textContent = '연결 해제 중…'; const r = await kpost({ action: 'chars', url: '', map: [] });
   if (r.ok) { $('kCharUrl').value = ''; $('kMap').innerHTML = ''; } $('kCharMsg').textContent = r.ok ? r.message : r.error; refreshData();
@@ -239,7 +241,7 @@ $('imgGo').onclick = async () => {
 const K = { d: null, view: '', sess: '', digesting: false, stop: false, digestErr: '', epoch: 0, rv: null, gen: null,
   stats: {}, statsRv: {}, aw: {}, awMeta: {}, npcF: null, rollF: null, kbF: null, npcR: null, rollR: null, recapF: {}, ccf: null,
   boardFull: false, fbFull: false, upNote: '', uploading: false };
-const APP_VER = '2026-12-09.50';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
+const APP_VER = '2026-12-09.51';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
 const KVIEWS = [['now', '지금 장면'], ['board', '현황판'], ['npc', 'NPC 반응'], ['roll', '판정 보조'], ['kb', '시나리오 자료'], ['recap', '시작 카드'], ['awards', '시상식'], ['feedback', '피드백']];
 const LEVELS = ['대성공', '극단적 성공', '어려운 성공', '성공', '실패', '대실패'];
 const LEVEL_FIELD = { '대성공': 'extreme', '극단적 성공': 'extreme', '어려운 성공': 'hard', '성공': 'success', '실패': 'fail', '대실패': 'fumble' };
