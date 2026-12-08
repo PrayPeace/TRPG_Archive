@@ -532,6 +532,10 @@ button.icon:hover{color:var(--txt);border-color:var(--line2)}
 .lbr-shinobi{background:linear-gradient(145deg,#6e4bb8,#2c1f55)}
 .lbr-etc{background:linear-gradient(145deg,#d6a84e,#7a5a1e)}
 .lb-app.lb-pend{opacity:.55}
+.lb-folder{display:grid!important;grid-template-columns:1fr 1fr;gap:4px;padding:8px;background:rgba(255,255,255,.18)!important;backdrop-filter:blur(6px)}
+.lb-mini{border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;overflow:hidden}
+.lb-donegrid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 10px;margin-top:14px}
+.lb-donegrid .lb-lb{color:inherit}
 .lb-app .lb-lb{white-space:pre-line}
 .lb-gear{background:linear-gradient(145deg,#6b7280,#374151)!important;border:0!important;box-shadow:0 6px 16px rgba(0,0,0,.35)!important}
 .lb-close{position:absolute;top:12px;right:12px;width:32px;height:32px;padding:0;border-radius:50%;background:rgba(255,255,255,.08);border:0;color:#cfd5e1;font-size:14px}

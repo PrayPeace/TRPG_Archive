@@ -64,6 +64,7 @@ async function lobbyLoad(){
   batDraw(L.bat);
   lobbyDraw();
   credLoad(false);
+  lobbyDoneCheck();
 }
 /* 맨 위 상태 줄의 배터리 두 개: Claude(C)와 딥그램(D)의 남은 퍼센트. 누구나 보지만 금액은 마스터 위젯에서만 */
 function batDraw(b){
@@ -145,15 +146,49 @@ function credForm(){
     };
   });
 }
+/* 🏁 완결한 방: 방마다 ?action=ver의 done(완결한 날짜)을 물어 "지난 기록"으로 내린다. 지난번 답을 기억해 두고 먼저 그린다.
+ * 마스터로 들어와 있으면 로비 이름 끝에 (완)을 붙여 저장한다 (이름이 이미 (완)으로 끝나면 그대로) */
+const DONE_RE = /\s*\(완\)\s*$/;
+function doneMap(){ try { return JSON.parse(localStorage.getItem('lbDone') || '{}') || {}; } catch (_) { return {}; } }
+const roomDoneOf = r => !!(r.url && doneMap()[scriptUrl(r.url)]) || DONE_RE.test(r.name || '');
+async function lobbyDoneCheck(){
+  if (!L.hub) return;
+  const m = doneMap(); let changed = false;
+  await Promise.all(L.rooms.filter(r => r.url).map(async r => {
+    try {
+      const j = await (await fetch(scriptUrl(r.url) + '?action=ver&_=' + Date.now())).json(), u = scriptUrl(r.url), d = j && j.done || '';
+      if ((m[u] || '') !== d) { if (d) m[u] = d; else delete m[u]; changed = true; }
+    } catch (_) {}
+  }));
+  try { localStorage.setItem('lbDone', JSON.stringify(m)); } catch (_) {}
+  if (L.kt) {                                                  // 마스터: 완결한 방 이름에 (완)
+    const need = L.rooms.some(r => r.url && m[scriptUrl(r.url)] && !DONE_RE.test(r.name));
+    if (need && await hubSaveRooms(L.rooms.map(r => r.url && m[scriptUrl(r.url)] && !DONE_RE.test(r.name) ? Object.assign({}, r, { name: (r.name + ' (완)').slice(0, 40) }) : r))) return;
+  }
+  if (changed) lobbyDraw();
+}
 function lobbyDraw(){
   const g = $('lGrid'); g.innerHTML = '';
-  L.rooms.forEach((r, i) => {
+  const live = L.rooms.map((r, i) => [r, i]).filter(([r]) => !roomDoneOf(r)), past = L.rooms.map((r, i) => [r, i]).filter(([r]) => roomDoneOf(r));
+  const app = ([r, i], tgt) => {
+    tgt = tgt || g;
     const b = el('button', 'lb-app' + (r.url ? '' : ' lb-pend')); b.title = (RULE_NM[r.rule] || '') + ' · ' + r.name;
     b.append(ruleIco(r.rule), el('div', 'lb-lb', r.url ? r.name : r.name + '\n(배포 대기)'));
     if (r.url && cfg.url && scriptUrl(r.url) === cfg.url && cfg.pw) b.append(el('span', 'lb-cur'));
     b.onclick = () => r.url ? lobbyEnter(r) : connectForm(i);
-    g.append(b);
-  });
+    tgt.append(b);
+  };
+  live.forEach(x => app(x));
+  if (past.length) {                                           // 📁 완결 폴더: 누르면 완결한 방들이 아래에서 올라온다
+    const f = el('button', 'lb-app'); f.id = 'lDoneFolder'; f.title = '완결한 방 ' + past.length + '개';
+    const ico = el('div', 'lb-ico lb-folder'); past.slice(0, 4).forEach(([r]) => { const m = ruleIco(r.rule, 'sm'); m.style.cssText = ''; m.className = 'lb-mini lbr-' + (RULE_ICON[r.rule] ? r.rule : 'etc'); ico.append(m); });
+    f.append(ico, el('div', 'lb-lb', '완결 (' + past.length + ')'));
+    f.onclick = () => sheetOpen(s => {
+      s.append(el('h3', '', '📁 완결한 방'), el('div', 'note', '세션이 다 끝난 방이에요. 자동 정리를 쉬고 있고, 들어가면 기록은 그대로 볼 수 있어요. 다시 열려면 그 방 마스터 도구의 "↩ 다시 열기".'));
+      const gg = el('div', 'lb-grid lb-donegrid'); s.append(gg); past.forEach(x => app(x, gg));
+    });
+    g.append(f);
+  }
   const st = el('button', 'lb-app lb-add'); st.append(el('div', 'lb-ico lb-gear', '⚙'), el('div', 'lb-lb', '설정')); st.onclick = settingsOpen; g.append(st);
   if (!L.rooms.length) {
     const n = el('div', 'note'); n.style.cssText = 'grid-column:1/-1;color:#c9cfdb;text-align:center;margin-top:24px;line-height:1.7';

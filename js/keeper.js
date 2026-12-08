@@ -153,6 +153,21 @@ $('kArcSend').onclick = async () => {
   out.textContent = (list.length ? '✔ 보냄 ' + n.sent + ' · 이미 보낸 그대로 ' + n.already + ' · ' + ($('kArcMe').value || '서고 주인') + ' 없는 세션 ' + n.skipped + ' · 요약 없음 ' + n.empty : '보낼 세션이 없어요') + (bad.length ? ' · 못 보냄: ' + bad.join(', ') : '');
   b.disabled = false; kArcLoad();
 };
+// 🏁 완결
+function kDoneDraw(d){
+  K.done = d || '';
+  $('kDoneState').textContent = K.done ? '✔ ' + K.done + '에 완결한 방이에요. 자동 정리를 쉬고, 로비 맨 아래 "지난 기록"에 있어요' : '진행 중인 방 (5분마다 자동 정리)';
+  $('kDoneBtn').textContent = K.done ? '↩ 다시 열기' : '🏁 완결';
+}
+async function kDoneLoad(){ const r = await kpost({ action: 'kDone' }); if (r.ok) kDoneDraw(r.done); }
+$('kDoneBtn').onclick = async () => {
+  const on = !K.done;
+  if (on && !confirm('이 방을 완결할까요?\n· 자동 정리(요약)를 쉬어요. 밀린 요약이 있으면 먼저 "지금 요약"·세션 기록을 끝내 주세요\n· 방 이름 끝에 (완)이 붙고, 로비 맨 아래 "지난 기록"으로 내려가요\n· 대화·요약·서고 기록은 그대로예요. 언제든 다시 열 수 있어요')) return;
+  const b = $('kDoneBtn'); b.disabled = true;
+  try { const r = await kpost({ action: 'kDone', on }); if (r.ok) { kDoneDraw(r.done); toast(on ? '🏁 완결했어요' : '다시 열었어요 (자동 정리 다시 시작)'); } else toast(r.error || '바꾸지 못했어요'); }
+  catch (e) { toast('바꾸지 못했어요: ' + e.message); }
+  b.disabled = false;
+};
 $('kNameSave').onclick = async () => { const r = await kpost({ action: 'keeperName', name: $('kName').value.trim() }); $('kOut').textContent = r.ok ? '마스터 이름 저장됨' : r.error; refreshData(); };
 function drawMap(tabs, saved){
   const box = $('kMap'); box.innerHTML = '';
@@ -224,7 +239,7 @@ $('imgGo').onclick = async () => {
 const K = { d: null, view: '', sess: '', digesting: false, stop: false, digestErr: '', epoch: 0, rv: null, gen: null,
   stats: {}, statsRv: {}, aw: {}, awMeta: {}, npcF: null, rollF: null, kbF: null, npcR: null, rollR: null, recapF: {}, ccf: null,
   boardFull: false, fbFull: false, upNote: '', uploading: false };
-const APP_VER = '2026-12-09.45';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
+const APP_VER = '2026-12-09.46';            // 이 화면의 판. 서버(Code.gs)의 CODE_VER와 같아야 한다
 const KVIEWS = [['now', '지금 장면'], ['board', '현황판'], ['npc', 'NPC 반응'], ['roll', '판정 보조'], ['kb', '시나리오 자료'], ['recap', '시작 카드'], ['awards', '시상식'], ['feedback', '피드백']];
 const LEVELS = ['대성공', '극단적 성공', '어려운 성공', '성공', '실패', '대실패'];
 const LEVEL_FIELD = { '대성공': 'extreme', '극단적 성공': 'extreme', '어려운 성공': 'hard', '성공': 'success', '실패': 'fail', '대실패': 'fumble' };
@@ -348,7 +363,7 @@ async function kLoad(){
   if (K.rv != null && r.resetVer !== K.rv) kForgetSession();
   if (K.gen != null && r.kbGen !== K.gen) { K.npcR = null; K.rollR = null; }
   K.rv = r.resetVer; K.gen = r.kbGen;
-  if (!K.arcLoaded) { K.arcLoaded = true; kArcLoad().catch(() => {}); }
+  if (!K.arcLoaded) { K.arcLoaded = true; kArcLoad().catch(() => {}); kDoneLoad().catch(() => {}); }
   K.d = r; if (!K.sess) K.sess = r.session;
   if (!K.view) K.view = (r.kb.clues.length || r.kb.truth) ? ((r.kb.places.length || r.kb.npcs.length) ? 'now' : 'board') : 'kb';
   kRender();
