@@ -179,5 +179,21 @@ function fakeClasp(LIBV, headVer) {
   ok('되돌리기 비교: 원문이 달라지거나 없어지면 잡음', R.diffLines(L, ch({ text: '열쇄' })).length === 1 && R.diffLines(L, [L[0]]).length === 1);
   ok('되돌리기 비교: 발언ID·회차·시각이 달라져도 잡음', /발언ID/.test(R.diffLines(L, ch({ uid: 'zz' }))[0]) && /회차/.test(R.diffLines(L, ch({ session: '2' }))[0]) && /시각/.test(R.diffLines(L, ch({ time: '2026-11-21 10:09:00' }))[0]));
   ok('되돌리기 비교: 예전 서버가 주지 않는 항목은 건너뜀', R.diffLines(L, [{ id: 1, name: '가', text: '안녕' }, { id: 2, name: '나', text: '열쇠' }]).length === 0);
+  // 로비에서 운영 방 찾기 (.44)
+  {
+    const D1 = 'D'.repeat(30), D2 = 'E'.repeat(30), D3 = 'F'.repeat(30), D4 = 'G'.repeat(30), S1 = 's'.repeat(30), S2 = 't'.repeat(30), S4 = 'u'.repeat(30);
+    const url = d => 'https://script.google.com/macros/s/' + d + '/exec';
+    const ans = { [D1]: { ok: true, ver: '2026-12-09.44', sid: S1 }, [D2]: { ok: true, ver: '2026-11-27.38' }, [D3]: { ok: true, ver: '2026-12-09.44', sid: ENG }, [D4]: { ok: true, ver: '2026-12-09.44', sid: S4 } };
+    const io = { exec: async r => ans[r.did] || { ok: false }, deployments: async r => r.sid === S1 ? [{ id: D1, ver: '3' }] : r.sid === S4 ? [{ id: 'X'.repeat(30), ver: '1' }] : [] };
+    const hub = [{ name: '새 방', url: url(D1) }, { name: '옛 방', url: url(D2) }, { name: '엔진', url: url(D3) }, { name: '가짜', url: url(D4) }, { name: '있는 방', url: url(B) }, { name: '주소 없음', url: '' }];
+    const d = await R.discoverRooms(hub, [{ sid: A, did: B }], ENG, io);
+    ok('로비 찾기: sid를 답하고 배포 목록과 맞는 방만 더함', d.found.length === 1 && d.found[0].sid === S1 && d.found[0].did === D1 && d.found[0].auto, JSON.stringify(d.found));
+    ok('로비 찾기: 옛 판(sid 없음)·배포 목록과 안 맞는 방은 알림만', d.skip.length === 2 && /옛|\.38/.test(d.skip.join()) && /배포 목록/.test(d.skip.join()), JSON.stringify(d.skip));
+    ok('로비 찾기: 이미 있는 방·엔진·주소 없는 방은 조용히 건너뜀', !d.found.some(r => r.did === B || r.sid === ENG));
+    const HS = (o) => Object.assign({ n: 2, auto: true, lib: { dev: true, version: '0' }, libraryId: ENG, deployVer: '3', deployedLib: { dev: true, version: '0' }, exec: '2026-12-09.44', execOk: true, tick: null }, o);
+    const c = R.checkProd([HS({})], ENG);
+    ok('check: 로비에서 찾은 방이 HEAD면 멈추지 않고 알림 (승격 때 고정)', !c.stop.length && /로비에서 찾은 방/.test(c.warn.join()));
+    ok('check: 비밀값에 있는 방이 HEAD면 여전히 멈춤', R.checkProd([HS({ auto: false })], ENG).stop.length >= 1);
+  }
   done();
 })();

@@ -76,4 +76,5 @@ ok('현황판을 만드는 사이 회차가 넘어가면 저장하지 않음', K
 run(exec(st, A), 'tick()');
 const v = JSON.parse(run(exec(st, A), "JSON.stringify(doGet({parameter:{action:'ver'}}))"));
 ok('?action=ver: 엔진 판과 자동 정리가 돈 판', v.ok && /^\d{4}-\d\d-\d\d\.\d+$/.test(v.ver) && v.tick && v.tick.ver === v.ver && v.tick.at > 0, JSON.stringify(v));
+ok('?action=ver: 방의 스크립트 ID도 답함 (배포 도구가 로비에서 방을 찾을 때)', typeof v.sid === 'string' && v.sid.length > 0, JSON.stringify(v));
 done();

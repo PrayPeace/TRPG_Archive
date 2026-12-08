@@ -36,6 +36,26 @@ function parseDeployments(out) {
   return a;
 }
 function verOfDesc(desc) { const m = /(\d{4}-\d{2}-\d{2}\.\d+)/.exec(String(desc || '')); return m ? m[1] : ''; }
+/* 로비 목록에서 운영 방을 스스로 찾는다 (비밀값에 없는 방).
+ * hubRooms = 로비 ?action=hub의 방 주소들, io.exec(room) = /exec?action=ver 응답(sid 포함, .44부터), io.deployments(room) = 그 스크립트의 배포 목록.
+ * 연습 방·이미 목록에 있는 방·엔진 자신은 뺀다. 방이 답한 sid는 그 프로젝트의 배포 목록에 그 배포ID가 있을 때만 믿는다. 못 찾은 방은 알림만 남기고 건너뛴다 */
+async function discoverRooms(hubRooms, known, engineId, io) {
+  const found = [], skip = [], sids = new Set(known.map(r => r.sid)), dids = new Set(known.map(r => r.did));
+  for (const h of hubRooms || []) {
+    const m = /\/macros\/s\/([-\w]{20,})\/exec/.exec(String(h.url || '')); if (!m) continue;
+    const did = m[1], name = String(h.name || '').slice(0, 20);
+    if (dids.has(did)) continue;
+    let x = null; try { x = await io.exec({ did }); } catch (e) { x = null; }
+    const sid = x && typeof x.sid === 'string' ? x.sid : '';
+    if (!x || !x.ok) { skip.push(name + ': 답하지 않음'); continue; }
+    if (!/^[-\w]{20,}$/.test(sid)) { skip.push(name + ': 스크립트 ID를 답하지 않음 (엔진 ' + (x.ver || '옛 판') + ', .44부터 답함)'); continue; }
+    if (sid === engineId || sids.has(sid)) continue;
+    let deps = []; try { deps = await io.deployments({ sid, did }); } catch (e) { deps = []; }
+    if (!deps.some(d => d.id === did)) { skip.push(name + ': 답한 스크립트 ID의 배포 목록에 이 주소가 없음'); continue; }
+    found.push({ sid, did, name, auto: true }); sids.add(sid); dids.add(did);
+  }
+  return { found, skip };
+}
 function checkSeparate(prod, practice) {
   const p = new Set(prod.map(r => r.sid)), q = new Set(prod.map(r => r.did));
   const bad = practice.filter(r => p.has(r.sid) || q.has(r.did));
@@ -121,7 +141,7 @@ async function snapshot(room, n, cl) {
   if (!/^\d+$/.test(String(dep.ver))) throw new Error('방 ' + n + ': 배포가 버전이 아니라 ' + dep.ver + '를 가리켜요. 웹 앱 /exec 배포ID를 넣어 주세요');
   let deployedLib = null; try { deployedLib = libState(await cl.manifestAt(room, dep.ver)); } catch (e) { deployedLib = null; }
   const x = await cl.exec(room);
-  return { n, tag: roomTag(room), lib: { dev: lib.dev, version: lib.version }, libraryId: lib.libraryId || '', deployVer: String(dep.ver), deployedLib, exec: x.ver || '', execOk: !!x.ok, tick: x.tick || null, hosted: x.hosted };
+  return { n, auto: !!room.auto, tag: roomTag(room), lib: { dev: lib.dev, version: lib.version }, libraryId: lib.libraryId || '', deployVer: String(dep.ver), deployedLib, exec: x.ver || '', execOk: !!x.ok, tick: x.tick || null, hosted: x.hosted };
 }
 /* 방 하나를 라이브러리 ver로: HEAD 매니페스트 고정 → 올리기 → 방 프로젝트 새 버전 → 웹 앱 배포를 그 버전으로 */
 async function pinRoom(room, ver, n, cl) {
@@ -196,6 +216,7 @@ function checkProd(states, engineId) {
   if (!states.length) stop.push('PROD_ROOMS(운영 방 목록)가 비어 있어요. 운영 방이 HEAD인지 확인할 수 없으니 엔진을 바꾸지 않아요');
   states.forEach(s => {
     const who = '운영 방 ' + s.n;
+    if (s.auto && (s.lib.dev || (s.deployedLib && s.deployedLib.dev))) { warn.push(who + '(로비에서 찾은 방): 아직 개발 모드(HEAD)라 이번 승격에서 버전에 고정해요'); if (s.execOk) return; }
     if (engineId && s.libraryId && s.libraryId !== engineId) stop.push(who + ': 라이브러리 TRPG가 이 엔진(ENGINE_SCRIPT_ID)이 아닌 다른 스크립트를 가리켜요');
     if (s.lib.dev) stop.push(who + ': 자동 정리(HEAD 매니페스트)가 개발 모드(HEAD)예요');
     if (!s.deployedLib) stop.push(who + ': 웹 앱이 도는 방 버전 ' + s.deployVer + '의 라이브러리 설정을 읽지 못했어요 (HEAD가 아니라고 확인할 수 없음)');
@@ -220,7 +241,7 @@ function pickPrev(versions, cur) {
   const ks = Object.keys(versions).filter(k => { const v = verOfDesc(versions[k]); return v && v !== cur; }).map(Number).sort((a, b) => b - a);
   return ks.length ? { num: String(ks[0]), ver: verOfDesc(versions[ks[0]]) } : null;
 }
-module.exports = { parseRooms, parseVersions, parseDeployments, verOfDesc, checkSeparate, switchAll, diffLines, snapshot, pinRoom, restoreRoom, verifyRoom, stateLine, parseState, checkProd, pickPrev, roomTag, restoreAll, checkHosted, answersVer };
+module.exports = { discoverRooms, parseRooms, parseVersions, parseDeployments, verOfDesc, checkSeparate, switchAll, diffLines, snapshot, pinRoom, restoreRoom, verifyRoom, stateLine, parseState, checkProd, pickPrev, roomTag, restoreAll, checkHosted, answersVer };
 
 if (require.main !== module) return;
 
@@ -240,6 +261,7 @@ const cl = {
   version(room, desc) { return lastNum(sh('clasp version ' + JSON.stringify(desc), dirOf(room))); },
   deploy(room, ver, desc) { sh('clasp deploy -i ' + room.did + ' -V ' + Number(ver) + ' -d ' + JSON.stringify(desc), dirOf(room)); },
   deployments(room) { return parseDeployments(sh('clasp deployments', dirOf(room))); },
+  async execFull(room) { try { const r = await fetch(execUrl(room) + '?action=ver&_=' + Date.now(), { redirect: 'follow' }); const j = JSON.parse(await r.text()); return { ok: r.ok && !!j && j.ok !== false, ver: j.ver || '', sid: j.sid || '' }; } catch (e) { return { ok: false }; } },
   async exec(room) {
     try {
       const r = await fetch(execUrl(room) + '?action=ver&_=' + Date.now(), { redirect: 'follow' }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
@@ -272,6 +294,16 @@ const stateTxt = s => '방 ' + s.n + ': 자동 정리 라이브러리 ' + libTxt
   const mode = process.argv[2], arg = process.argv[3];
   const prod = parseRooms([process.env.PROD_ROOMS, process.env.PROD_ROOMS_MORE].filter(Boolean).join('\n')), practice = parseRooms(process.env.PRACTICE_ROOMS);
   checkSeparate(prod, practice);
+  // 로비 목록에 있는 방 가운데 비밀값에 없는 방을 운영 방으로 더한다 (drill·연습 대상에는 넣지 않음)
+  if (mode !== 'drill' && process.env.TARGET !== 'practice' && !/^(no|0|false)$/i.test(process.env.AUTO_ROOMS || '')) {
+    let hub = null; try { hub = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'lobby.json'), 'utf8')).hub; } catch (e) { hub = null; }
+    if (hub) {
+      let list = []; try { list = (await (await fetch(hub + '?action=hub&_=' + Date.now(), { redirect: 'follow' })).json()).rooms || []; } catch (e) { console.log('::warning::로비 방 목록을 읽지 못해서 비밀값에 있는 방만 다뤄요'); }
+      const d = await discoverRooms(list, prod.concat(practice), process.env.ENGINE_SCRIPT_ID, { exec: r => cl.execFull(r), deployments: r => cl.deployments(r) });
+      d.found.forEach(r => { prod.push(r); console.log('로비에서 찾은 운영 방: ' + r.name); });
+      d.skip.forEach(m => console.log('::warning::로비 방을 운영 목록에 넣지 못함 · ' + m));
+    }
+  }
   if (mode === 'check') {
     // 엔진 코드를 바꾸면 개발 모드(HEAD)인 방에 바로 적용된다. 운영 방이 HEAD면 시험도 안 된 코드가 운영에 들어가므로 여기서 멈춘다
     const states = []; for (let i = 0; i < prod.length; i++) { const s = await snapshot(prod[i], i + 1, cl); states.push(s); console.log('운영 ' + stateTxt(s)); }
